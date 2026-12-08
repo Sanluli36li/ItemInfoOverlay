@@ -745,7 +745,11 @@ function Module:ADDON_LOADED(AddOnName)
 
         InspectModelFrame.ItemLevelOverlay:SetPoint("BOTTOM", InspectModelFrame, "BOTTOM", 0, 20)
 
-        hooksecurefunc("InspectPaperDollFrame_UpdateButtons", function ()
+        Utils.HookInspectPaperDollUpdate(function ()
+            if not InspectFrame.unit then
+                return
+            end
+
             InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..C_PaperDollInfo.GetInspectItemLevel(InspectFrame.unit))
             Module:UpdateAllInspectSlot()
         end)

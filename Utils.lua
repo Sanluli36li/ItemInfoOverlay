@@ -673,3 +673,26 @@ function Utils:PLAYER_LEVEL_CHANGED()
     UpdateCombatStatsRatings()
 end
 Utils:RegisterEvent("PLAYER_LEVEL_CHANGED")
+
+--------------------
+--- 暴雪界面兼容
+--------------------
+
+-- 观察面板装备栏刷新钩子
+-- 12.1.7 起 InspectPaperDollFrame_UpdateButtons 等全局函数改为 InspectPaperDollFrameMixin 的方法,
+-- XML 的 mixin 会把方法复制到框体本身, 因此优先钩住 InspectPaperDollFrame 上的同名方法
+function Utils.HookInspectPaperDollUpdate(callback)
+    local inspectFrame = _G.InspectPaperDollFrame
+    if inspectFrame and type(inspectFrame.UpdateButtons) == "function" then
+        hooksecurefunc(inspectFrame, "UpdateButtons", callback)
+    elseif _G.InspectPaperDollFrameMixin and type(_G.InspectPaperDollFrameMixin.UpdateButtons) == "function" then
+        hooksecurefunc(_G.InspectPaperDollFrameMixin, "UpdateButtons", callback)
+    elseif type(_G.InspectPaperDollFrame_UpdateButtons) == "function" then
+        hooksecurefunc("InspectPaperDollFrame_UpdateButtons", callback)
+    else
+        -- 未知版本, 无法挂钩
+        return false
+    end
+
+    return true
+end

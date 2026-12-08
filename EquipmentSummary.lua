@@ -950,8 +950,11 @@ function Module:ADDON_LOADED(AddOnName)
     if AddOnName == "Blizzard_InspectUI" then
         IIOEquipmentSummaryInspectFrame:UpdateAppearance()
 
-        hooksecurefunc("InspectPaperDollFrame_UpdateButtons", function ()
-            IIOEquipmentSummaryInspectFrame:SetUnit(InspectFrame.unit)
+        Utils.HookInspectPaperDollUpdate(function ()
+            if InspectFrame.unit then
+                IIOEquipmentSummaryInspectFrame:SetUnit(InspectFrame.unit)
+            end
+
             UpdateSummaryPoints()
         end)
 
