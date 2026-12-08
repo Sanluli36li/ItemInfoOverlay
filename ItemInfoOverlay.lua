@@ -327,9 +327,14 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
     -- 仅在物品数据完整载入时记录渲染状态:
     -- 数据未载入时的渲染不完整, 不能记录, 否则 RefreshOnItemLoad 触发后的刷新会被跳过
+    -- 渲染不完整时还要清掉上一次的记录: 浮层当前显示的并不是该链接的完整内容,
+    -- 保留旧记录会让后续同链接的调用被"同链接跳过"误判 (空栏位/未载入物品时浮层为空)
     if dataReady then
         self.renderedLink = itemLink
         self.renderedVersion = renderVersion
+    else
+        self.renderedLink = nil
+        self.renderedVersion = nil
     end
 end
 
@@ -343,7 +348,9 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         -- 性能优化: 同一链接的显示结果不会变化, 跳过重复的提示生成与计算
         -- (读条后背包/银行批量重绘、BAG_UPDATE批量触发等场景下,
         --  每个按钮会被携带相同链接反复调用, 此处直接跳过)
-        if itemLink and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
+        -- 注意: 栏位变空时浮层只是被隐藏, renderedLink 仍保留, 同链接再次出现时
+        -- 若直接跳过就不会重新显示 (银行切换标签页时尤其明显), 所以仅在仍显示时跳过
+        if itemLink and self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
             return
         end
 
@@ -379,7 +386,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
         self.itemLink = itemLink
 
         -- 性能优化: 同链接且渲染版本未变时跳过 (见 SetItemFromLocation)
-        if self.renderedLink == itemLink and self.renderedVersion == renderVersion then
+        if self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
             return
         end
 
