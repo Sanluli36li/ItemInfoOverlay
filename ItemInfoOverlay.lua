@@ -146,7 +146,8 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
                 if line.type == Enum.TooltipDataLineType.ItemBinding then
                     -- 物品绑定类型
                     bonding = line.bonding
-                elseif line.type == Enum.TooltipDataLineType.RestrictedSpellKnown then
+                elseif line.type == Enum.TooltipDataLineType.UsageRequirement
+                    and line.requirementType == Enum.TooltipDataUsageRequirementType.NotAlreadyKnown then
                     -- 已经学会
                     spellKnown = true
                 end

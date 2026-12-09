@@ -35,8 +35,10 @@ local function HandleItemLink(itemLink)
                 elseif line.socketType then
                     sockets = sockets.."|T"..string.format("Interface\\ItemSocketingFrame\\UI-EmptySocket-%s", line.socketType)..":12:12:0:0|t"
                 end
-            elseif line.type == Enum.TooltipDataLineType.RestrictedRaceClass and line.leftColor and line.leftColor:GenerateHexColor() ~= "ffffffff" then
-                -- 职业限制不可用
+            elseif line.type == Enum.TooltipDataLineType.UsageRequirement
+                and line.requirementType == Enum.TooltipDataUsageRequirementType.RaceClass
+                and line.usable == false then
+                -- 职业/种族限制不可用
                 canUse = false
             elseif strfind(line.leftText, ITEM_LEVEL:gsub("%%d", "%%d+")) then
                 local i, j = strfind(line.leftText, "%d+")
