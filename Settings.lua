@@ -759,6 +759,9 @@ local settings = {
                             name = L["characterFrame.enchant.displayMissing"],
                             key = "characterFrame.enchant.displayMissing",
                             default = true,
+                            onValueChanged = function(value)
+                                ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
+                            end,
                             isVisible = function ()
                                 return Settings.GetSetting("ItemInfoOverlay.characterFrame.selector"):GetValue() == "enchantAndSockets" or SettingsPanel.SearchBox:GetText() ~= ""
                             end
@@ -835,6 +838,9 @@ local settings = {
                             name = L["characterFrame.socket.displayMaxSockets"],
                             key = "characterFrame.socket.displayMaxSockets",
                             default = false,
+                            onValueChanged = function(value)
+                                ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
+                            end,
                             isVisible = function ()
                                 return Settings.GetSetting("ItemInfoOverlay.characterFrame.selector"):GetValue() == "enchantAndSockets" or SettingsPanel.SearchBox:GetText() ~= ""
                             end
@@ -1216,6 +1222,10 @@ local settings = {
                     tooltip = L["equipmentSummary.itemLevel.style.tooltip"],
                     key = "equipmentSummary.itemLevel.style",
                     default = 1,
+                    onValueChanged = function(value)
+                        IIOEquipmentSummaryPlayerFrame:Refresh()
+                        IIOEquipmentSummaryInspectFrame:Refresh()
+                    end,
                     options = {
                         { L["equipmentSummary.itemLevel.style.dynamic"], L["equipmentSummary.itemLevel.style.dynamic.tooltip"] },
                         { L["equipmentSummary.itemLevel.style.pvp"], L["equipmentSummary.itemLevel.style.pvp.tooltip"] },
@@ -1362,6 +1372,7 @@ local settings = {
                             default = "#ffffff",
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
+                                ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                             end,
                             template = "IIOSettingsColorControlTemplate"
                         }
@@ -1489,6 +1500,7 @@ local settings = {
                             default = 55,
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
+                                ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                             end
                         },
                         {
@@ -1500,6 +1512,7 @@ local settings = {
                             default = "#7f7f7f",
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
+                                ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                             end,
                             template = "IIOSettingsColorControlTemplate"
                         }
