@@ -508,6 +508,20 @@ function Module:DisableItemInfoOverlayByType(type)
     end
 end
 
+-- 释放通过通用钩子创建的浮层(无类型), 不阻止之后重新创建
+function Module:ReleaseOtherOverlays()
+    local frames = {}
+    for overlay in pool:EnumerateActive() do
+        if not overlay.type and not overlay.alwaysRefresh and overlay.frame then
+            frames[#frames + 1] = overlay.frame
+        end
+    end
+
+    for _, frame in ipairs(frames) do
+        self:ReleaseItemInfoOverlay(frame)
+    end
+end
+
 function Module:UpdateAllAppearance()
     renderVersion = renderVersion + 1
     Utils.InvalidateItemCaches()    -- 颜色设置变化后装等文本缓存一并失效
@@ -755,6 +769,21 @@ do
     -- 分开的小包
     for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
         hooksecurefunc(frame, "UpdateItems", ContainerFrameUpdateItems)
+    end
+
+    -- 设置里重新启用背包浮层后, 立即刷新当前打开的背包
+    function Module:RefreshContainerOverlays()
+        if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
+            ContainerFrameUpdateItems(ContainerFrameCombinedBags)
+        end
+
+        if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
+            for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+                if frame:IsShown() then
+                    ContainerFrameUpdateItems(frame)
+                end
+            end
+        end
     end
 end
 

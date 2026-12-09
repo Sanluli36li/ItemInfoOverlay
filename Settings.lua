@@ -1536,8 +1536,11 @@ local settings = {
                     key = "itemInfoOverlay.frames.blizzard.container",
                     default = true,
                     onValueChanged = function(value)
-                        if not value then
-                            ItemInfoOverlay:GetModule("itemInfoOverlay"):DisableItemInfoOverlayByType("Container")
+                        local module = ItemInfoOverlay:GetModule("itemInfoOverlay")
+                        if value then
+                            module:RefreshContainerOverlays()
+                        else
+                            module:DisableItemInfoOverlayByType("Container")
                         end
                     end
                 },
@@ -1635,7 +1638,12 @@ local settings = {
                     name = L["itemInfoOverlay.frames.other.title"],
                     tooltip = L["itemInfoOverlay.frames.other.tooltip"],
                     key = "itemInfoOverlay.frames.other",
-                    default = true
+                    default = true,
+                    onValueChanged = function(value)
+                        if not value then
+                            ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseOtherOverlays()
+                        end
+                    end
                 }
             }
         }
