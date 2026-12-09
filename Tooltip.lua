@@ -61,8 +61,8 @@ local function TryNotifyInspect(unit)
             return
         end
 
-        if lastInspectGuid == guid and lastInspectTime + 3 <= GetTime() then
-            -- 3秒内已尝试观察的单位不再覆盖
+        if lastInspectGuid == guid and lastInspectTime and lastInspectTime + 3 > GetTime() then
+            -- 3秒内已尝试观察的单位不再重复观察
             return
         elseif playerItemLevelCache[guid] and playerItemLevelCache[guid][1] + 60 > GetTime() then
             -- 装等有效时间在1分钟内的 不再尝试更新
