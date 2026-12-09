@@ -31,7 +31,7 @@ local INSPECT_PREFIX = "Inspect"
 local SLOT_SUFFIX = "Slot"
 
 local ENCHANT_PATTERN = ENCHANTED_TOOLTIP_LINE:gsub("%%s", "(.*)")
-local ENCHANT_QUALITY_PATTERN = "(.*)|A:(.*):20:20|a"
+local ENCHANT_QUALITY_PATTERN = "(.*)|A:([^:|]+):[%d:]+|a"
 
 local EQUIPMENT_SLOTS = {
     [1] = {id = 1, side = "LEFT", name = "Head"},
@@ -299,7 +299,13 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                 local enchant = string.match(text, ENCHANT_PATTERN)
                 if enchant then
                     if string.find(enchant, "|A:") then
-                        itemEnchant, itemEnchantQuality = string.match(enchant, ENCHANT_QUALITY_PATTERN)
+                        local enchantName, enchantQuality = string.match(enchant, ENCHANT_QUALITY_PATTERN)
+                        if enchantName then
+                            itemEnchant, itemEnchantQuality = enchantName, enchantQuality
+                        else
+                            -- 图标格式无法识别时去掉图标转义, 至少显示附魔名称
+                            itemEnchant = enchant:gsub("|A:[^|]*|a", "")
+                        end
                     else
                         itemEnchant = enchant
                     end
