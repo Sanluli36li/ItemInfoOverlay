@@ -996,28 +996,40 @@ function Module:ADDON_LOADED(AddOnName)
 end
 Module:RegisterEvent("ADDON_LOADED")
 
+-- 短时间内连续触发的事件(换装/物品栏更新等)合并为一次延迟刷新
+local refreshTimer
+local function ScheduleRefresh()
+    if refreshTimer then
+        return
+    end
+    refreshTimer = C_Timer.NewTimer(0.05, function()
+        refreshTimer = nil
+        IIOEquipmentSummaryPlayerFrame:Refresh()
+    end)
+end
+
 -- 装备变更: 刷新总览
 function Module:PLAYER_EQUIPMENT_CHANGED()
-    IIOEquipmentSummaryPlayerFrame:Refresh()
+    ScheduleRefresh()
 end
 Module:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
 
 -- 玩家物品栏更新: 刷新总览
 function Module:UNIT_INVENTORY_CHANGED(unit)
     if unit == "player" then
-        IIOEquipmentSummaryPlayerFrame:Refresh()
+        ScheduleRefresh()
     end
 end
 Module:RegisterEvent("UNIT_INVENTORY_CHANGED")
 
 -- 平均装等更新: 更新装等和专精
 function Module:PLAYER_AVG_ITEM_LEVEL_UPDATE()
-    IIOEquipmentSummaryPlayerFrame:Refresh()
+    ScheduleRefresh()
 end
 Module:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
 
 -- 玩家专精改变: 更新装等和专精
 function Module:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
-    IIOEquipmentSummaryPlayerFrame:Refresh()
+    ScheduleRefresh()
 end
 Module:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
