@@ -569,11 +569,11 @@ local function isPvpItem(itemLink, pvpItemLevel)
 
     local itemEquipLoc, _, _, _, _, _, _, setID= select(9, C_Item.GetItemInfo(itemLink))
 
-    if setID and itemEquipLoc == "INVTYPE_HEAD"
+    if setID and (itemEquipLoc == "INVTYPE_HEAD"
     or itemEquipLoc == "INVTYPE_SHOULDER"
     or itemEquipLoc == "INVTYPE_CHEST" or itemEquipLoc == "INVTYPE_ROBE"
     or itemEquipLoc == "INVTYPE_HAND"
-    or itemEquipLoc == "INVTYPE_LEGS" then
+    or itemEquipLoc == "INVTYPE_LEGS") then
         -- 是套装部位 且拥有套装ID
         return false
     end
