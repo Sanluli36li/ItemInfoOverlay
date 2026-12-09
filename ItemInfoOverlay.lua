@@ -495,15 +495,16 @@ function Module:ReleaseItemInfoOverlay(frame)
 end
 
 function Module:DisableItemInfoOverlayByType(type)
+    local frames = {}
     for overlay in pool:EnumerateActive() do
-        if overlay.type == type then
-            local frame = overlay.frame
-            if frame then
-                self:ReleaseItemInfoOverlay(frame)
-            end
-
-            frame.ItemInfoOverlay = false
+        if overlay.type == type and overlay.frame then
+            frames[#frames + 1] = overlay.frame
         end
+    end
+
+    for _, frame in ipairs(frames) do
+        self:ReleaseItemInfoOverlay(frame)
+        frame.ItemInfoOverlay = false
     end
 end
 

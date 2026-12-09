@@ -626,7 +626,6 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 if itemLevel then
                     totalItemLevel = totalItemLevel + itemLevel
                     totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
-                else
                 end
 
                 -- 从鼠标提示中获取物品属性, 以获得正确的主属性及附魔、宝石提供的属性
@@ -745,7 +744,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             end
         end
 
-        self:RefreshItemLevelAndSpec(totalItemLevel / 16, totalPvpItemLevel / 16, specName)
+        self:RefreshItemLevelAndSpec(totalItemLevel / 16, totalPvpItemLevel / 16)
 
         local text = ""
 
@@ -883,17 +882,11 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
 
     local specName, specIcon
     if self.unit == "player" then
-        if not itemLevel then
-            _, itemLevel = GetAverageItemLevel()
-        end
         local specIndex = C_SpecializationInfo.GetSpecialization()
         if specIndex then
             _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
         end
     else
-        if not itemLevel then
-            itemLevel = C_PaperDollInfo.GetInspectItemLevel(self.unit)
-        end
         local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
         if specID and not issecretvalue(specID) and specID ~= 0 then
             _, specName, _, specIcon = GetSpecializationInfoByID(specID)

@@ -1489,8 +1489,7 @@ local settings = {
                             default = 55,
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
-                            end,
-                            template = "IIOSettingsColorControlTemplate"
+                            end
                         },
                         {
                             -- 低等级物品颜色
