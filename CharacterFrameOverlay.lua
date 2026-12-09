@@ -282,6 +282,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
 end
 
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
+    self.currentItemLink = itemLink
+
     local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType,
     itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
     expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
@@ -396,6 +398,11 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                     end
                     -- 等待到宝石物品载入
                     gemItem:ContinueOnItemLoad(function()
+                        -- 浮层已切换到其他物品时, 丢弃过期的加载回调
+                        if self.currentItemLink ~= itemLink then
+                            return
+                        end
+
                         local _, gemLink = C_Item.GetItemGem(itemLink, i)
                         local _, _, _, _, _, _, _, _, _, gemIcon = C_Item.GetItemInfo(gemLink)
                         local professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
@@ -616,6 +623,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:Clear()
     self.itemLink = nil
     self.unit = nil
     self.loadingLink = nil
+    self.currentItemLink = nil
     self:Hide()
 end
 
