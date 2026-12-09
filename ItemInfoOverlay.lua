@@ -193,7 +193,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
                 itemTypeText = TOY
             end
         elseif classID == Enum.ItemClass.Miscellaneous then
-            if subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic and itemLevel and itemLevel > 1 and itemStackCount then
+            if subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic and itemLevel and itemLevel > 1 and itemStackCount == 1 then
                 -- 史诗品质垃圾 且只能堆叠一个 且物品等级大于1: 大概率是套装兑换物 显示装等
                 itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
             elseif subclassID == Enum.ItemMiscellaneousSubclass.CompanionPet then
