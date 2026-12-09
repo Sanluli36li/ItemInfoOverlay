@@ -3,6 +3,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
+local issecretvalue = issecretvalue or function() return false end
 
 local CONFIG_PLAYER_ENABLE = "player.enable"
 local CONFIG_INSPECT_ENABLE = "inspect.enable"
@@ -885,12 +886,18 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
         if not itemLevel then
             _, itemLevel = GetAverageItemLevel()
         end
-        _, specName, _, specIcon  = GetSpecializationInfo(GetSpecialization())
+        local specIndex = C_SpecializationInfo.GetSpecialization()
+        if specIndex then
+            _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
+        end
     else
         if not itemLevel then
             itemLevel = C_PaperDollInfo.GetInspectItemLevel(self.unit)
         end
-        _, specName, _, specIcon  = GetSpecializationInfoForSpecID(GetInspectSpecialization(self.unit))
+        local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
+        if specID and not issecretvalue(specID) and specID ~= 0 then
+            _, specName, _, specIcon = GetSpecializationInfoByID(specID)
+        end
     end
 
     if pvpItemLevel and pvpItemLevel > itemLevel then
