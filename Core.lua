@@ -10,13 +10,22 @@ local ADDON_DATABASE = ADDON_NAME.."DB"
 local Listener = CreateFrame('Frame')
 local EventListeners = {}
 
+local function HandleError(err)
+	geterrorhandler()(err)
+end
+
 Listener:SetScript("OnEvent", function(frame, event, ...)
-	if EventListeners[event] then
-		for callback, func in pairs(EventListeners[event]) do
+	local listeners = EventListeners[event]
+	if listeners then
+		for callback, func in pairs(listeners) do
+			local ok, err
 			if func == 0 then
-				callback[event](callback, ...)
+				ok, err = pcall(callback[event], callback, ...)
 			else
-				callback[func](callback, event, ...)
+				ok, err = pcall(callback[func], callback, event, ...)
+			end
+			if not ok then
+				HandleError(err)
 			end
 		end
 	end
