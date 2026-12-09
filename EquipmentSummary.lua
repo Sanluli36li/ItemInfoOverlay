@@ -550,6 +550,33 @@ function IIOEquipmentSummaryFrameMixin:SetUnit(unit)
     self:Refresh()
 end
 
+-- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
+local function RefreshOnItemLoad(frame, itemLink)
+    if not itemLink or C_Item.GetItemInfo(itemLink) then
+        return
+    end
+
+    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
+    if not itemID or itemID <= 0 then
+        return
+    end
+
+    frame.loadingLinks = frame.loadingLinks or {}
+    if frame.loadingLinks[itemLink] then
+        return
+    end
+    frame.loadingLinks[itemLink] = true
+
+    C_Item.RequestLoadItemDataByID(itemID)
+    local item = Item:CreateFromItemLink(itemLink)
+    item:ContinueOnItemLoad(function()
+        frame.loadingLinks[itemLink] = nil
+        if C_Item.GetItemInfo(itemLink) then
+            frame:Refresh()
+        end
+    end)
+end
+
 function IIOEquipmentSummaryFrameMixin:Refresh()
     if not self:IsShown() then return end
     if self.unit then
@@ -582,6 +609,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             local link = GetInventoryItemLink(self.unit, i)
 
             if link then
+                RefreshOnItemLoad(self, link)
+
                 local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType, 
                 itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
                 expacID, setID, isCraftingReagent = C_Item.GetItemInfo(link)
@@ -698,6 +727,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 if i == 16 or i == 17 then
                     link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)
                     if link then
+                        RefreshOnItemLoad(self, link)
+
                         local loc = select(9, C_Item.GetItemInfo(link))
                         if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
                             local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))

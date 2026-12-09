@@ -515,6 +515,7 @@ end
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.itemLocation = itemLocation
     self.itemLink = nil
+    self.unit = nil
 
     if itemLocation and itemLocation:IsValid() then
         local itemLink = C_Item.GetItemLink(itemLocation)
@@ -535,6 +536,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
+        Module:RefreshOnItemLoad(self, itemLink)
 
         return itemLevel, itemLink, tooltipInfo
     else
@@ -546,6 +548,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLink(itemLink)
     if itemLink then
         self.itemLocation = nil
         self.itemLink = itemLink
+        self.unit = nil
 
         local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
 
@@ -556,6 +559,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLink(itemLink)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
+        Module:RefreshOnItemLoad(self, itemLink)
 
         return itemLevel, itemLink, tooltipInfo
     else
@@ -564,6 +568,11 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLink(itemLink)
 end
 
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromUnitInventory(unit, slotID)
+    self.itemLocation = nil
+    self.itemLink = nil
+    self.unit = unit
+    self.slot = slotID
+
     local itemLink = GetInventoryItemLink(unit, slotID)
 
     if itemLink then
@@ -576,6 +585,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromUnitInventory(unit, sl
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
+        Module:RefreshOnItemLoad(self, itemLink)
 
         return itemLevel, itemLink, tooltipInfo
     else
@@ -604,6 +614,8 @@ end
 function IIOCharacterFrameItemInfoOverlayMixin:Clear()
     self.itemLocation = nil
     self.itemLink = nil
+    self.unit = nil
+    self.loadingLink = nil
     self:Hide()
 end
 
@@ -612,6 +624,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:Refresh()
         self:SetItemFromLocation(self.itemLocation)
     elseif self.itemLink then
         self:SetItemFromLink(self.itemLink)
+    elseif self.unit and self.slot then
+        self:SetItemFromUnitInventory(self.unit, self.slot)
     else
         self:Hide()
     end
@@ -661,6 +675,31 @@ function Module:CreateItemInfoOverlay(frame, slot)
     end
 
     return overlay
+end
+
+-- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
+function Module:RefreshOnItemLoad(overlay, itemLink)
+    if not itemLink or C_Item.GetItemInfo(itemLink) then
+        return
+    end
+
+    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
+    if not itemID or itemID <= 0 or overlay.loadingLink == itemLink then
+        return
+    end
+    overlay.loadingLink = itemLink
+
+    C_Item.RequestLoadItemDataByID(itemID)
+    local item = Item:CreateFromItemLink(itemLink)
+    item:ContinueOnItemLoad(function()
+        if overlay.loadingLink ~= itemLink then
+            return
+        end
+        overlay.loadingLink = nil
+        if C_Item.GetItemInfo(itemLink) then
+            overlay:Refresh()
+        end
+    end)
 end
 
 local function GetItemInfoOverlayFromSlotID(slotID, isInspect)
