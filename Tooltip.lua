@@ -12,6 +12,8 @@ local CONFIG_ITEM_LEVEL = "itemLevel.enable"
 local playerItemLevelCache = { }
 
 local itemLevelLine
+local itemLevelTooltip
+local itemLevelGuid
 local isBlzInspecting
 local isIIOInspecting
 local lastInspectTime
@@ -41,16 +43,21 @@ local function GetTooltipUnitInfo(self)
 end
 
 local function RefreshItemLevelTooltip()
-    local unit, guid = GetTooltipUnitInfo(GameTooltip)
+    if not itemLevelLine or not itemLevelTooltip then
+        return
+    end
 
-    if unit and guid and itemLevelLine then
-        if playerItemLevelCache[guid] then
-            itemLevelLine:SetText(playerItemLevelCache[guid][2])
-        elseif guid == lastInspectGuid then
-            itemLevelLine:SetText("...")
-        else
-            itemLevelLine:SetText("N/A")
-        end
+    local unit, guid = GetTooltipUnitInfo(itemLevelTooltip)
+    if not unit or guid ~= itemLevelGuid then
+        return
+    end
+
+    if playerItemLevelCache[guid] then
+        itemLevelLine:SetText(playerItemLevelCache[guid][2])
+    elseif guid == lastInspectGuid then
+        itemLevelLine:SetText("...")
+    else
+        itemLevelLine:SetText("N/A")
     end
 end
 
@@ -91,7 +98,18 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(self
         if unit and UnitIsPlayer(unit) then
             if not UnitIsUnit("player", unit) then
                 self:AddDoubleLine(STAT_AVERAGE_ITEM_LEVEL..":", "...", nil, nil, nil, 1, 1, 1)
-                itemLevelLine = _G[self:GetName() .. "TextRight"..self:NumLines()]
+
+                itemLevelTooltip = self
+                itemLevelGuid = guid
+
+                local line
+                if self.GetRightLine then
+                    line = self:GetRightLine(self:NumLines())
+                end
+                if not line and self:GetName() then
+                    line = _G[self:GetName().."TextRight"..self:NumLines()]
+                end
+                itemLevelLine = line
 
                 RefreshItemLevelTooltip()
             end
