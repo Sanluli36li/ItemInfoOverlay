@@ -670,6 +670,11 @@ end
 
 -- 通用钩子
 hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, suppressOverlays, isBound)
+    -- 暴雪部分路径(如 LFG/场景框架)会传入空 button, 提前拦截避免索引报错
+    if not button then
+        return
+    end
+
     if BaganatorButtons.Handle(button, itemIDOrLink) then
         return
     end
