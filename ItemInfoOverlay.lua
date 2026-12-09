@@ -413,6 +413,7 @@ function IIOItemInfoOverlayMixin:Clear()
     self.itemLocation = nil
     self.itemLink = nil
     self.renderedLink = nil
+    self.loadingLink = nil
     self:Hide()
 end
 
@@ -472,6 +473,7 @@ function Module:CreateItemInfoOverlay(frame)
     -- 池化的浮层可能被其他按钮复用, 重置渲染记录
     overlay.renderedLink = nil
     overlay.renderedVersion = nil
+    overlay.loadingLink = nil
 
     if frame.IconOverlay then
         overlay:SetAllPoints(frame.IconOverlay)
@@ -488,6 +490,7 @@ function Module:ReleaseItemInfoOverlay(frame)
     if frame.ItemInfoOverlay and pool:IsActive(frame.ItemInfoOverlay) then
         frame.ItemInfoOverlay.frame = nil
         frame.ItemInfoOverlay.type = nil
+        frame.ItemInfoOverlay.loadingLink = nil
 
         pool:Release(frame.ItemInfoOverlay)
         frame.ItemInfoOverlay = nil
@@ -533,15 +536,38 @@ end
 -- 物品数据未缓存时(如刚打开背包), 先按现有数据显示, 并在数据加载完成后自动刷新一次
 -- 部分按钮(如 Baganator)在物品加载完成后不会再调用 SetItemDetails, 需要自行补刷新
 function Module:RefreshOnItemLoad(overlay, itemLink)
-    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
-    if itemID and itemID > 0 and not C_Item.IsItemDataCachedByID(itemID) then
-        local item = Item:CreateFromItemLink(itemLink)
-        item:ContinueOnItemLoad(function()
-            if pool:IsActive(overlay) and overlay.frame then
-                overlay:Refresh()
-            end
-        end)
+    if not itemLink then
+        overlay.loadingLink = nil
+        return
     end
+
+    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
+    if not itemID or itemID <= 0 or C_Item.IsItemDataCachedByID(itemID) then
+        overlay.loadingLink = nil
+        return
+    end
+
+    -- 同一浮层对同一链接只注册一个回调, 避免批量重绘时重复创建 Item/回调
+    if overlay.loadingLink == itemLink then
+        return
+    end
+    overlay.loadingLink = itemLink
+
+    local item = Item:CreateFromItemLink(itemLink)
+    item:ContinueOnItemLoad(function()
+        if overlay.loadingLink ~= itemLink then
+            return
+        end
+        overlay.loadingLink = nil
+
+        if not C_Item.IsItemDataCachedByID(itemID) then
+            return
+        end
+
+        if pool:IsActive(overlay) and overlay.frame then
+            overlay:Refresh()
+        end
+    end)
 end
 
 --------------------
