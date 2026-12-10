@@ -579,18 +579,44 @@ end
 
 
 
+-- 客户端判定: 与版本相关的逻辑按 WOW_PROJECT_ID 区分, 便于移植到怀旧服等客户端
+local function IsMainlineClient()
+    return WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
+end
+
+-- 无限的附魔部位: 经典口径, 没有装等门槛; 头/肩/腿由秘药与声望附魔提供(永久)
+local EQUIP_LOC_CAN_ENCHANT_FOREVER = {
+    INVTYPE_HEAD = true,            -- 头部
+    INVTYPE_SHOULDER = true,        -- 肩部
+    INVTYPE_CLOAK = true,           -- 背部
+    INVTYPE_CHEST = true,           -- 胸部
+    INVTYPE_ROBE = true,            -- 胸部 (长袍)
+    INVTYPE_WRIST = true,           -- 手腕
+    INVTYPE_HAND = true,            -- 手部
+    INVTYPE_LEGS = true,            -- 腿部
+    INVTYPE_FEET = true,            -- 脚部
+    INVTYPE_FINGER = true,          -- 手指 (附魔师自附)
+    INVTYPE_WEAPON = true,          -- 武器
+    INVTYPE_2HWEAPON = true,        -- 双手武器
+    INVTYPE_WEAPONMAINHAND = true,  -- 主手武器
+    INVTYPE_WEAPONOFFHAND = true,   -- 副手武器
+    INVTYPE_SHIELD = true,          -- 盾牌
+}
+
 function Utils.ItemCanEnchant(itemLevel, itemEquipLoc)
     if not itemLevel then
         return false
     end
 
-    if type(EQUIP_LOC_CAN_ENCHANT[itemEquipLoc]) == "table" then
-        local minLevel = EQUIP_LOC_CAN_ENCHANT[itemEquipLoc][1]
-        local maxLevel = EQUIP_LOC_CAN_ENCHANT[itemEquipLoc][2]
+    local canEnchant = IsMainlineClient() and EQUIP_LOC_CAN_ENCHANT or EQUIP_LOC_CAN_ENCHANT_FOREVER
+
+    if type(canEnchant[itemEquipLoc]) == "table" then
+        local minLevel = canEnchant[itemEquipLoc][1]
+        local maxLevel = canEnchant[itemEquipLoc][2]
         return itemLevel >= minLevel and itemLevel <= maxLevel
-    elseif type(EQUIP_LOC_CAN_ENCHANT[itemEquipLoc]) == "function" then
-        return EQUIP_LOC_CAN_ENCHANT[itemEquipLoc](itemLevel)
-    elseif EQUIP_LOC_CAN_ENCHANT[itemEquipLoc] then
+    elseif type(canEnchant[itemEquipLoc]) == "function" then
+        return canEnchant[itemEquipLoc](itemLevel)
+    elseif canEnchant[itemEquipLoc] then
         return true
     else
         return false
