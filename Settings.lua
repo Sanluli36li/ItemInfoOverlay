@@ -9,6 +9,17 @@ local LibBlzSettings = LibStub("LibBlzSettings-1.0")
 local CONTROL_TYPE = LibBlzSettings.CONTROL_TYPE
 local SETTING_TYPE = LibBlzSettings.SETTING_TYPE
 
+-- 客户端能力判定: 依赖正式服系统的设置项按 WOW_PROJECT_ID 判断是否注册,
+-- 不直接用 IsForever, 便于后续移植到怀旧服等其他客户端
+local function IsMainlineClient()
+    return WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
+end
+
+-- 物品插槽: 怀旧系客户端仍有宝石与插槽, 只有无限(Camelot)没有
+local function HasItemSockets()
+    return not ItemInfoOverlay.IsForever
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -151,7 +162,8 @@ local settings = {
             name = L["weeklyRewards.obstruction.title"],
             tooltip = L["weeklyRewards.obstruction.tooltip"],
             key = "weeklyRewards.obstruction.enable",
-            default = false
+            default = false,
+            require = IsMainlineClient
         }
     },
     subCategorys = {
@@ -401,6 +413,7 @@ local settings = {
                             name = L["itemInfoOverlay.extraInfo.pvpItemLevel"],
                             key = "itemInfoOverlay.extraInfo.pvpItemLevel",
                             default = true,
+                            require = IsMainlineClient,
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                             end,
@@ -640,6 +653,7 @@ local settings = {
                     tooltip = L["characterFrame.pvpItemLevel.tooltip"],
                     key = "characterFrame.pvpItemLevel.enable",
                     default = true,
+                    require = IsMainlineClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                     end,
@@ -824,6 +838,7 @@ local settings = {
                     tooltip = L["characterFrame.socket.tooltip"],
                     key = "characterFrame.socket.enable",
                     default = true,
+                    require = HasItemSockets,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                     end,
@@ -1224,6 +1239,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemLevel.style.tooltip"],
                     key = "equipmentSummary.itemLevel.style",
                     default = 1,
+                    require = IsMainlineClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:Refresh()
                         IIOEquipmentSummaryInspectFrame:Refresh()
@@ -1260,6 +1276,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemUpgradeTrack.tooltip"],
                     key = "equipmentSummary.itemUpgradeTrack.enable",
                     default = true,
+                    require = IsMainlineClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:UpdateAppearance()
                         IIOEquipmentSummaryInspectFrame:UpdateAppearance()
@@ -1388,6 +1405,7 @@ local settings = {
                     tooltip = L["color.itemLevel.itemUpgrade.tooltip"],
                     key = "color.itemLevel.itemUpgrade",
                     default = true,
+                    require = IsMainlineClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
