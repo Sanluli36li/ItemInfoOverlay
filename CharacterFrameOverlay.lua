@@ -404,8 +404,22 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         end
 
                         local _, gemLink = C_Item.GetItemGem(itemLink, i)
-                        local _, _, _, _, _, _, _, _, _, gemIcon = C_Item.GetItemInfo(gemLink)
-                        local professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
+                        local gemIcon = gemLink and select(10, C_Item.GetItemInfo(gemLink))
+
+                        if not gemIcon then
+                            -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
+                            socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
+                            socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+                            socketIcon:SetAlpha(1)
+                            socketIcon:Show()
+                            socketIcon.Quality:Hide()
+                            return
+                        end
+
+                        local professionQuality
+                        if C_TradeSkillUI and C_TradeSkillUI.GetItemReagentQualityInfo then
+                            professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
+                        end
 
                         socketIcon:SetNormalTexture(gemIcon)
                         socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
@@ -641,7 +655,23 @@ end
 
 IIOCharacterFrameItemInfoOverlaySettingPreviewMixin = {}
 
+local FOREVER_PREVIEW_LINK = "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r"
+
 function IIOCharacterFrameItemInfoOverlaySettingPreviewMixin:OnLoad()
+    -- 无限的物品库里没有正式服的示例物品, 预览改用经典物品
+    if ItemInfoOverlay.IsForever then
+        local buttons = { self.itemButton1, self.itemButton2 }
+        local slots = { 1, 6 }
+
+        for i, button in ipairs(buttons) do
+            local overlay = Module:CreateItemInfoOverlay(button, slots[i])
+            overlay.Durability:SetText("|cff00ff00100%|r")
+            Utils.SetPreviewItemFromLink(overlay, button, FOREVER_PREVIEW_LINK)
+        end
+
+        return
+    end
+
     self.itemButton1:SetItemButtonTexture(6035288)
     self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
     local overlay = Module:CreateItemInfoOverlay(self.itemButton1, 1)

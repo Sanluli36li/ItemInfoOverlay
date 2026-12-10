@@ -171,6 +171,26 @@ function Utils.GetItemInfoOverlay(frame, type)
 end
 
 --------------------
+--- 设置界面预览
+--------------------
+-- 用指定链接填充设置界面预览: 物品数据载入后同步图标与品质, 避免读到未缓存的物品
+function Utils.SetPreviewItemFromLink(overlay, button, link)
+    local item = Item:CreateFromItemLink(link)
+    item:ContinueOnItemLoad(function()
+        local _, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(link)
+
+        if icon then
+            button:SetItemButtonTexture(icon)
+        end
+        if quality then
+            button:SetItemButtonQuality(quality)
+        end
+
+        overlay:SetItemFromLink(link)
+    end)
+end
+
+--------------------
 --- 链接解析
 --------------------
 function Utils.GetLinkTypeAndID(link)

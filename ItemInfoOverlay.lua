@@ -429,7 +429,26 @@ end
 
 IIOItemInfoOverlaySettingPreviewMixin = {}
 
+-- 无限的物品库里没有正式服的示例物品, 用经典物品做预览
+local FOREVER_PREVIEW_LINKS = {
+    "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r",
+    "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r",
+    "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r",
+}
+
 function IIOItemInfoOverlaySettingPreviewMixin:OnLoad()
+    if ItemInfoOverlay.IsForever then
+        local buttons = { self.itemButton1, self.itemButton2, self.itemButton3 }
+
+        for i, button in ipairs(buttons) do
+            local overlay = Module:CreateItemInfoOverlay(button)
+            overlay.alwaysRefresh = true
+            Utils.SetPreviewItemFromLink(overlay, button, FOREVER_PREVIEW_LINKS[i])
+        end
+
+        return
+    end
+
     self.itemButton1:SetItemButtonTexture(6035288)
     self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
     local overlay1 = Module:CreateItemInfoOverlay(self.itemButton1)
