@@ -147,38 +147,40 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
         )
     end
 
-    -- PvP物品等级
-    self.PvPItemLevel:SetFont(Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
-    if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 自定义锚点
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
-            self,
-            POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            Module:GetConfig("pvpItemLevel.offsetY")
-        )
-    elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 有物品等级且显示在图标上
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][1],
-            self.ItemLevel,
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][2],
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][3] + Module:GetConfig("pvpItemLevel.offsetY")
-        )
-    else
-        -- 默认锚点
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            "TOP",
-            self,
-            "TOP",
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            Module:GetConfig("pvpItemLevel.offsetY")
-        )
+    -- PvP物品等级 (仅正式服有)
+    if ItemInfoOverlay.IsMainlineClient then
+        self.PvPItemLevel:SetFont(Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
+        if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 自定义锚点
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
+                self,
+                POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 有物品等级且显示在图标上
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][1],
+                self.ItemLevel,
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][2],
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][3] + Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        else
+            -- 默认锚点
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                "TOP",
+                self,
+                "TOP",
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        end
     end
 
     -- 附魔
@@ -193,33 +195,35 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     )
     self.EnchantQuality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
 
-    -- 宝石
-    self.GemSocket1:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket1.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    self.GemSocket2:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket2.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    self.GemSocket3:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket3.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 显示物品等级且不在图标上 (插槽移动给装等让位置)
-        self.GemSocket1:ClearAllPoints()
-        self.GemSocket1:SetPoint(
-            self.side == "LEFT" and "LEFT" or "RIGHT",
-            self.ItemLevel,
-            self.side == "LEFT" and "RIGHT" or "LEFT",
-            (self.side == "LEFT" and 1 or -1) * (-2 + Module:GetConfig("socket.offsetX")),
-            0
-        )
-    else
-        -- 默认位置
-        self.GemSocket1:ClearAllPoints()
-        self.GemSocket1:SetPoint(
-            (self.side == "LEFT" and "LEFT") or "RIGHT",
-            self,
-            (self.side == "LEFT" and "RIGHT") or "LEFT",
-            (self.side == "LEFT" and 1 or -1) * (9 + Module:GetConfig("socket.offsetX")),
-            0
-        )
+    -- 宝石 (无限没有插槽)
+    if ItemInfoOverlay.HasItemSockets then
+        self.GemSocket1:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket1.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        self.GemSocket2:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket2.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        self.GemSocket3:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket3.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 显示物品等级且不在图标上 (插槽移动给装等让位置)
+            self.GemSocket1:ClearAllPoints()
+            self.GemSocket1:SetPoint(
+                self.side == "LEFT" and "LEFT" or "RIGHT",
+                self.ItemLevel,
+                self.side == "LEFT" and "RIGHT" or "LEFT",
+                (self.side == "LEFT" and 1 or -1) * (-2 + Module:GetConfig("socket.offsetX")),
+                0
+            )
+        else
+            -- 默认位置
+            self.GemSocket1:ClearAllPoints()
+            self.GemSocket1:SetPoint(
+                (self.side == "LEFT" and "LEFT") or "RIGHT",
+                self,
+                (self.side == "LEFT" and "RIGHT") or "LEFT",
+                (self.side == "LEFT" and 1 or -1) * (9 + Module:GetConfig("socket.offsetX")),
+                0
+            )
+        end
     end
 
     -- 耐久度
@@ -237,46 +241,44 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     self:Refresh()
 end
 
-function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
-    local line1, line2
-    if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) or self.GemSocket1:IsShown() then
-        line1 = true
+-- 第一行显示的内容: 物品等级或宝石插槽 (无限没有插槽, 两者都可能为空)
+local function GetFirstLineRegion(self)
+    if not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown() then
+        return self.ItemLevel
     end
+    if ItemInfoOverlay.HasItemSockets and self.GemSocket1:IsShown() then
+        return self.GemSocket1
+    end
+end
 
-    if self.Enchant:IsShown() then
-        line2 = true
-    end
+function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
+    local firstLine = GetFirstLineRegion(self)
+    local hasEnchant = self.Enchant:IsShown()
 
     local point, relativeTo, relativePoint, offsetX, offsetY
 
-    if line1 and line2 then
+    if firstLine then
+        point, relativeTo, relativePoint, offsetX, offsetY = firstLine:GetPointByName(self.side)
 
-        if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) then
-            -- 物品等级
-            point, relativeTo, relativePoint, offsetX, offsetY = self.ItemLevel:GetPointByName(self.side)
-            self.ItemLevel:SetPoint(point, relativeTo, relativePoint, offsetX, (Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2) + 1 + (self.offsetY or 0))
+        local halfHeight
+        if firstLine == self.ItemLevel then
+            halfHeight = Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2
         else
-            -- 宝石插槽
-            point, relativeTo, relativePoint, offsetX, offsetY = self.GemSocket1:GetPointByName(self.side)
-            self.GemSocket1:SetPoint(point, relativeTo, relativePoint, offsetX, (Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) / 2) + (self.offsetY or 0))
+            halfHeight = Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) / 2
         end
 
-        -- 附魔文字
-        point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
+        if hasEnchant then
+            -- 两行: 第一行上移, 附魔挪到下方
+            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, halfHeight + 1 + (self.offsetY or 0))
+        else
+            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
+        end
+    end
+
+    point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
+    if firstLine and hasEnchant then
         self.Enchant:SetPoint(point, relativeTo, relativePoint, offsetX, - (Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2) - 1 + (self.offsetY or 0))
     else
-        if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) then
-            -- 物品等级
-            point, relativeTo, relativePoint, offsetX, offsetY = self.ItemLevel:GetPointByName(self.side)
-            self.ItemLevel:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
-        else
-            -- 宝石插槽
-            point, relativeTo, relativePoint, offsetX, offsetY = self.GemSocket1:GetPointByName(self.side)
-            self.GemSocket1:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
-        end
-
-        -- 附魔文字
-        point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
         self.Enchant:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
     end
 end
@@ -325,14 +327,14 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         end
     end
 
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and itemLevel > 1 then
+    if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
         self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
         self.ItemLevel:Show()
     else
         self.ItemLevel:Hide()
     end
 
-    if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
+    if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
         if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
             if pvpItemLevel then
                 self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText(pvpItemLevel, itemLink, true))
@@ -378,7 +380,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.Enchant:Hide()
     end
 
-    if Module:GetConfig(CONFIG_SOCKET) then
+    if ItemInfoOverlay.HasItemSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
         for i = 1, 3 do

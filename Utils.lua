@@ -393,7 +393,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         end
     end
 
-    if ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade") then
+    if ItemInfoOverlay.IsMainlineClient and ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade") then
         local trackStringID
         if C_Item.IsEquippableItem(itemLink) then
             -- 升级轨道信息按链接缓存 (该API开销较大)
@@ -579,11 +579,6 @@ end
 
 
 
--- 客户端判定: 与版本相关的逻辑按 WOW_PROJECT_ID 区分, 便于移植到怀旧服等客户端
-local function IsMainlineClient()
-    return WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
-end
-
 -- 无限的附魔部位: 经典口径, 没有装等门槛; 头/肩/腿由秘药与声望附魔提供(永久)
 local EQUIP_LOC_CAN_ENCHANT_FOREVER = {
     INVTYPE_HEAD = true,            -- 头部
@@ -603,12 +598,22 @@ local EQUIP_LOC_CAN_ENCHANT_FOREVER = {
     INVTYPE_SHIELD = true,          -- 盾牌
 }
 
+-- 衬衣与战袍没有实际装等, 不显示物品等级; 其他部位即使装等为1也照常显示
+local NO_ITEM_LEVEL_EQUIP_LOCS = {
+    INVTYPE_BODY = true,        -- 衬衣
+    INVTYPE_TABARD = true,      -- 战袍
+}
+
+function Utils.ShouldDisplayItemLevel(itemEquipLoc)
+    return not NO_ITEM_LEVEL_EQUIP_LOCS[itemEquipLoc]
+end
+
 function Utils.ItemCanEnchant(itemLevel, itemEquipLoc)
     if not itemLevel then
         return false
     end
 
-    local canEnchant = IsMainlineClient() and EQUIP_LOC_CAN_ENCHANT or EQUIP_LOC_CAN_ENCHANT_FOREVER
+    local canEnchant = ItemInfoOverlay.IsMainlineClient and EQUIP_LOC_CAN_ENCHANT or EQUIP_LOC_CAN_ENCHANT_FOREVER
 
     if type(canEnchant[itemEquipLoc]) == "table" then
         local minLevel = canEnchant[itemEquipLoc][1]

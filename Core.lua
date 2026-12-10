@@ -7,8 +7,17 @@ AddOn.Modules = {}	-- 模块表
 
 -- 版本判定: 无限 (Camelot) 使用独立的 WOW_PROJECT_ID (18)
 -- 正式服为 WOW_PROJECT_MAINLINE, 怀旧各版本也各有独立 ID
+local PROJECT_MAINLINE = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
+local PROJECT_CLASSIC = rawget(_G, "WOW_PROJECT_CLASSIC") or 2
 local PROJECT_FOREVER = rawget(_G, "WOW_PROJECT_FOREVER") or 18
+
 AddOn.IsForever = WOW_PROJECT_ID == PROJECT_FOREVER
+
+-- 正式服: 与怀旧、无限区分
+AddOn.IsMainlineClient = WOW_PROJECT_ID == PROJECT_MAINLINE
+
+-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃尽远征之后的版本才有
+AddOn.HasItemSockets = not (AddOn.IsForever or WOW_PROJECT_ID == PROJECT_CLASSIC)
 
 local ModuleOrder = {}	-- 模块创建顺序 (即文件加载顺序), 保证遍历顺序稳定
 

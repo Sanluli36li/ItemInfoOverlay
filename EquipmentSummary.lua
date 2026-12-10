@@ -5,11 +5,6 @@ local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 local issecretvalue = issecretvalue or function() return false end
 
--- 客户端判定: 与版本相关的逻辑按 WOW_PROJECT_ID 区分, 便于移植到怀旧服等客户端
-local function IsMainlineClient()
-    return WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
-end
-
 -- 角色名: 无限的角色名带后缀(区服/账号), 需要完整显示; 正式服保持原有名称
 local function GetDisplayUnitName(unit)
     if ItemInfoOverlay.IsForever then
@@ -17,11 +12,6 @@ local function GetDisplayUnitName(unit)
     end
 
     return UnitNameUnmodified(unit)
-end
-
--- 宝石插槽: 怀旧系客户端仍有宝石, 只有无限(Camelot)没有
-local function HasItemSockets()
-    return not ItemInfoOverlay.IsForever
 end
 
 
@@ -150,7 +140,7 @@ local EQUIPMENT_SLOTS = {
 
 -- 经典系客户端(如无限)有远程/圣物栏位(18号), 名称按职业区分
 local RANGED_SLOT_ID = 18
-local HAS_RANGED_SLOT = not IsMainlineClient() and GetInventorySlotInfo("RANGEDSLOT") ~= nil
+local HAS_RANGED_SLOT = not ItemInfoOverlay.IsMainlineClient and GetInventorySlotInfo("RANGEDSLOT") ~= nil
 if HAS_RANGED_SLOT then
     EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = RANGED_SLOT_ID, name = RANGEDSLOT, ranged = true }
 end
@@ -327,7 +317,7 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
     self.ItemLevel:SetWidth(itemLevelWidth + 8)
 
-    if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+    if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
         if itemUpgradeWidth == 0 then
             local temp = self.ItemUpgrade:GetText()
             if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_REMOVE_BRACKETS) then
@@ -390,7 +380,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
 
         self.ItemLevel:SetText(itemLevel)
 
-        if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+        if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
             local itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
             if itemUpgradeInfo and itemUpgradeInfo.trackString then
                 self.ItemLink:SetWidth(itemLinkWidth)
@@ -592,7 +582,7 @@ function IIOEquipmentSummaryFrameMixin:UpdateAppearance()
             + (Module:GetConfig(CONFIG_STAT_ICON) and (Module:GetConfig(CONFIG_FONT_SIZE) * 4 + 3) or 0)    -- 属性图标宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) or Module:GetConfig(CONFIG_STAT_ICON)) and 8 or 0)       -- 槽位名称/属性图标与物品等级间距
             + itemLevelWidth + 8 + itemLinkWidth                                                            -- 物品等级和物品名称宽度
-            + (Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0)                   -- 物品升级宽度
+            + (ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
             + 12                                                                                            -- 右侧边距
 
     self:SetWidth(width)
@@ -772,10 +762,10 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     end
                 end
 
-                if Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
+                if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
                     -- 使用PvP物品等级
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-                elseif Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
+                elseif ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
                     -- 随PvP状态动态调整
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
                 else
@@ -811,7 +801,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
             C_Item.GetItemClassInfo(8), hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
 
-            if HasItemSockets() then
+            if ItemInfoOverlay.HasItemSockets then
                 text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
                 C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
             end

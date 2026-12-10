@@ -155,8 +155,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
         end
 
         if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession then
-            if itemLevel and itemLevel > 1 then
-                -- 物品等级为1的装备不显示, 如此可以过滤掉大部分的衬衣和战袍
+            if itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
                 itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
             end
             -- 装备部位
