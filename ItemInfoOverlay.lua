@@ -365,11 +365,10 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-        --[[
         if not itemLevel then
-            itemLevel = C_Item.GetCurrentItemLevel(itemLocation)
+            -- 无限等客户端的物品提示不显示装等, 走物品数据兜底
+            itemLevel = Utils.GetItemLevelFallback(itemLink, itemLocation)
         end
-        ]]
 
         self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
 
@@ -394,11 +393,10 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
         local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-        --[[
         if not itemLevel then
-            itemLevel = C_Item.GetDetailedItemLevelInfo(itemLink)
+            -- 无限等客户端的物品提示不显示装等, 走物品数据兜底
+            itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
-        ]]
         self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
 
         Module:RefreshOnItemLoad(self, itemLink)

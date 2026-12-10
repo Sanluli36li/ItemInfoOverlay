@@ -281,6 +281,23 @@ function Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
     end
 end
 
+-- 装等兜底: 部分客户端(如无限)的物品提示不显示物品等级, 提示里取不到时改从物品数据取
+function Utils.GetItemLevelFallback(itemLink, itemLocation)
+    if itemLocation then
+        local ok, itemLevel = pcall(C_Item.GetCurrentItemLevel, itemLocation)
+        if ok and itemLevel and itemLevel > 0 then
+            return itemLevel
+        end
+    end
+
+    if itemLink then
+        local _, _, _, itemLevel = C_Item.GetItemInfo(itemLink)
+        if itemLevel and itemLevel > 0 then
+            return itemLevel
+        end
+    end
+end
+
 local ITEM_STATS = {
     "ITEM_MOD_STRENGTH_SHORT",          -- 力量
     "ITEM_MOD_AGILITY_SHORT",           -- 敏捷
