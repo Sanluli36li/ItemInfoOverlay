@@ -5,6 +5,21 @@ local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 local issecretvalue = issecretvalue or function() return false end
 
+-- 角色名: 无限的角色名带后缀(区服/账号), 需要完整显示; 正式服保持原有名称
+local function GetDisplayUnitName(unit)
+    if ItemInfoOverlay.IsForever then
+        return GetUnitName(unit, true) or UnitName(unit)
+    end
+
+    return UnitNameUnmodified(unit)
+end
+
+-- 宝石插槽: 怀旧系客户端仍有宝石, 只有无限(Camelot)没有
+local function HasItemSockets()
+    return not ItemInfoOverlay.IsForever
+end
+
+
 local CONFIG_PLAYER_ENABLE = "player.enable"
 local CONFIG_INSPECT_ENABLE = "inspect.enable"
 local CONFIG_SLOT_NAME = "slotName.enable"
@@ -581,7 +596,7 @@ end
 function IIOEquipmentSummaryFrameMixin:Refresh()
     if not self:IsShown() then return end
     if self.unit then
-        local name = UnitNameUnmodified(self.unit)
+        local name = GetDisplayUnitName(self.unit)
         local level = UnitLevel(self.unit)
         self.level = level
         local className, classFilename = UnitClass(self.unit)
@@ -749,10 +764,15 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         local text = ""
 
         if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
-            text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d    |cffffd200%s: |r|c%s%d|r / %d\n",
-            C_Item.GetItemClassInfo(8), hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum,
-            C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
-            text = text.."\n"
+            text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
+            C_Item.GetItemClassInfo(8), hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
+
+            if HasItemSockets() then
+                text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
+                C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
+            end
+
+            text = text.."\n\n"
         end
 
         if numItemSets > 0 then
@@ -881,15 +901,18 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
     end
 
     local specName, specIcon
-    if self.unit == "player" then
-        local specIndex = C_SpecializationInfo.GetSpecialization()
-        if specIndex then
-            _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-        end
-    else
-        local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
-        if specID and not issecretvalue(specID) and specID ~= 0 then
-            _, specName, _, specIcon = GetSpecializationInfoByID(specID)
+    -- 无限没有正式服那样的专精切分, 不取专精信息, 只显示职业名
+    if not ItemInfoOverlay.IsForever then
+        if self.unit == "player" then
+            local specIndex = C_SpecializationInfo.GetSpecialization()
+            if specIndex then
+                _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
+            end
+        else
+            local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
+            if specID and not issecretvalue(specID) and specID ~= 0 then
+                _, specName, _, specIcon = GetSpecializationInfoByID(specID)
+            end
         end
     end
 
