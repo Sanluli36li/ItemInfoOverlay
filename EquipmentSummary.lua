@@ -145,15 +145,9 @@ if HAS_RANGED_SLOT then
     EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = RANGED_SLOT_ID, name = RANGEDSLOT, ranged = true }
 end
 
--- 使用圣物(圣契/图腾/神像)的职业
-local RELIC_CLASSES = {
-    PALADIN = true,
-    SHAMAN = true,
-    DRUID = true,
-}
-
+-- 使用圣物(圣契/图腾/神像)的职业由客户端判断
 local function GetRangedSlotName(unit)
-    -- 优先按栏位里的物品判断, 空栏位时再按职业推断
+    -- 优先按栏位里的物品判断
     local link = GetInventoryItemLink(unit, RANGED_SLOT_ID)
     if link then
         local itemEquipLoc = select(9, C_Item.GetItemInfo(link))
@@ -164,8 +158,8 @@ local function GetRangedSlotName(unit)
         end
     end
 
-    local _, classFilename = UnitClass(unit)
-    if classFilename and RELIC_CLASSES[classFilename] then
+    -- 空栏位时按客户端给出的圣物栏信息判断 (如德鲁伊的神像)
+    if UnitHasRelicSlot and UnitHasRelicSlot(unit) then
         return RELICSLOT
     end
 
@@ -638,9 +632,12 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
         self.Title:SetText(name)
 
-        -- 远程/圣物栏的名称按职业区分
+        -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
         if HAS_RANGED_SLOT and self.slots[RANGED_SLOT_ID] then
-            self.slots[RANGED_SLOT_ID].SlotName.Text:SetText(GetRangedSlotName(self.unit))
+            local rangedSlot = self.slots[RANGED_SLOT_ID]
+            local rangedSlotName = GetRangedSlotName(self.unit)
+            rangedSlot.slotName = rangedSlotName
+            rangedSlot.SlotName.Text:SetText(rangedSlotName)
         end
 
         local primaryStat
