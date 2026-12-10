@@ -655,40 +655,29 @@ end
 
 IIOCharacterFrameItemInfoOverlaySettingPreviewMixin = {}
 
-local FOREVER_PREVIEW_LINK = "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r"
+-- 预览物品: 正式服用示例装备, 无限用经典装备 (图标与品质都由物品数据决定)
+local PREVIEW_ITEMS = {
+    retail = {
+        id = 220202,
+        link = "|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r",
+    },
+    forever = {
+        id = 22632,
+        link = "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r",
+    },
+}
 
 function IIOCharacterFrameItemInfoOverlaySettingPreviewMixin:OnLoad()
-    -- 无限的物品库里没有正式服的示例物品, 预览改用经典物品
-    if ItemInfoOverlay.IsForever then
-        local buttons = { self.itemButton1, self.itemButton2 }
-        local slots = { 1, 6 }
+    local preview = ItemInfoOverlay.IsForever and PREVIEW_ITEMS.forever or PREVIEW_ITEMS.retail
 
-        for i, button in ipairs(buttons) do
-            local overlay = Module:CreateItemInfoOverlay(button, slots[i])
-            overlay.Durability:SetText("|cff00ff00100%|r")
-            Utils.SetPreviewItemFromLink(overlay, button, FOREVER_PREVIEW_LINK)
-        end
+    local buttons = { self.itemButton1, self.itemButton2 }
+    local slots = { 1, 6 }
 
-        return
+    for i, button in ipairs(buttons) do
+        local overlay = Module:CreateItemInfoOverlay(button, slots[i])
+        overlay.Durability:SetText("|cff00ff00100%|r")
+        Utils.SetPreviewItemFromLink(overlay, button, preview.link, preview.id)
     end
-
-    self.itemButton1:SetItemButtonTexture(6035288)
-    self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay = Module:CreateItemInfoOverlay(self.itemButton1, 1)
-    overlay.Durability:SetText("|cff00ff00100%|r")
-    local testItem1 = Item:CreateFromItemID(220202)
-    testItem1:ContinueOnItemLoad(function()
-        overlay:SetItemFromLink("|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r")
-    end)
-
-    self.itemButton2:SetItemButtonTexture(6035288)
-    self.itemButton2:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay = Module:CreateItemInfoOverlay(self.itemButton2, 6)
-    overlay.Durability:SetText("|cff00ff00100%|r")
-    local testItem2 = Item:CreateFromItemID(220202)
-    testItem2:ContinueOnItemLoad(function()
-        overlay:SetItemFromLink("|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r")
-    end)
 end
 
 --------------------

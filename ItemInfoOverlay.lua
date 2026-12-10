@@ -429,53 +429,33 @@ end
 
 IIOItemInfoOverlaySettingPreviewMixin = {}
 
--- 无限的物品库里没有正式服的示例物品, 用经典物品做预览
-local FOREVER_PREVIEW_LINKS = {
-    "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r",
-    "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r",
-    "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r",
+-- 预览物品: 正式服用示例物品, 无限用经典物品 (图标与品质都由物品数据决定)
+local PREVIEW_ITEMS = {
+    retail = {
+        { id = 220202, link = "|cnIQ4:|Hitem:220202::::::::80:102::6:6:6652:10356:10299:1540:10255:11215:1:28:2462::::|h[间谍大师裹网]|h|r" },
+        { id = 222776, link = "|cnIQ3:|Hitem:222776::::::::80:102:::::::::|h[丰盛的贝雷达尔之慷]|h|r", stack = 100 },
+        { id = 229783, link = "|cnIQ4:|Hitem:229783::::::::80:102::14:5:11977:12030:1524:10255:1:28:2462:::::|h[至臻角斗士的勋章]|h|r" },
+    },
+    forever = {
+        { id = 22632, link = "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r" },
+        { id = 9206, link = "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r" },
+        { id = 9206, link = "|cffffffff|Hitem:9206::::::::60:::::|h[强效力量药剂]|h|r" },
+    },
 }
 
 function IIOItemInfoOverlaySettingPreviewMixin:OnLoad()
-    if ItemInfoOverlay.IsForever then
-        local buttons = { self.itemButton1, self.itemButton2, self.itemButton3 }
+    local previews = ItemInfoOverlay.IsForever and PREVIEW_ITEMS.forever or PREVIEW_ITEMS.retail
+    local buttons = { self.itemButton1, self.itemButton2, self.itemButton3 }
 
-        for i, button in ipairs(buttons) do
-            local overlay = Module:CreateItemInfoOverlay(button)
-            overlay.alwaysRefresh = true
-            Utils.SetPreviewItemFromLink(overlay, button, FOREVER_PREVIEW_LINKS[i])
+    for i, button in ipairs(buttons) do
+        local overlay = Module:CreateItemInfoOverlay(button)
+        overlay.alwaysRefresh = true
+        Utils.SetPreviewItemFromLink(overlay, button, previews[i].link, previews[i].id)
+
+        if previews[i].stack then
+            button:SetItemButtonCount(previews[i].stack)
         end
-
-        return
     end
-
-    self.itemButton1:SetItemButtonTexture(6035288)
-    self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay1 = Module:CreateItemInfoOverlay(self.itemButton1)
-    overlay1.alwaysRefresh = true
-    local testItem1 = Item:CreateFromItemID(220202)
-    testItem1:ContinueOnItemLoad(function()
-        overlay1:SetItemFromLink("|cnIQ4:|Hitem:220202::::::::80:102::6:6:6652:10356:10299:1540:10255:11215:1:28:2462::::|h[间谍大师裹网]|h|r")
-    end)
-
-    self.itemButton2:SetItemButtonTexture(4672195)
-    self.itemButton2:SetItemButtonQuality(Enum.ItemQuality.Rare)
-    self.itemButton2:SetItemButtonCount(100)
-    local overlay2 = Module:CreateItemInfoOverlay(self.itemButton2)
-    overlay2.alwaysRefresh = true
-    local testItem2 = Item:CreateFromItemID(222776)
-    testItem2:ContinueOnItemLoad(function()
-        overlay2:SetItemFromLink("|cnIQ3:|Hitem:222776::::::::80:102:::::::::|h[丰盛的贝雷达尔之慷]|h|r")
-    end)
-
-    self.itemButton3:SetItemButtonTexture(1322720)
-    self.itemButton3:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay3 = Module:CreateItemInfoOverlay(self.itemButton3)
-    overlay3.alwaysRefresh = true
-    local testItem3 = Item:CreateFromItemID(229783)
-    testItem3:ContinueOnItemLoad(function()
-        overlay3:SetItemFromLink("|cnIQ4:|Hitem:229783::::::::80:102::14:5:11977:12030:1524:10255:1:28:2462:::::|h[至臻角斗士的勋章]|h|r")
-    end)
 end
 
 --------------------

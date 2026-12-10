@@ -173,9 +173,10 @@ end
 --------------------
 --- 设置界面预览
 --------------------
--- 用指定链接填充设置界面预览: 物品数据载入后同步图标与品质, 避免读到未缓存的物品
-function Utils.SetPreviewItemFromLink(overlay, button, link)
-    local item = Item:CreateFromItemLink(link)
+-- 用指定链接填充设置界面预览: 物品数据载入后按真实物品同步图标与品质
+-- itemID 存在时按 ID 创建 Item 对象 (比解析链接更稳妥), 链接用于读取完整数据(附魔/宝石等)
+function Utils.SetPreviewItemFromLink(overlay, button, link, itemID)
+    local item = itemID and Item:CreateFromItemID(itemID) or Item:CreateFromItemLink(link)
     item:ContinueOnItemLoad(function()
         local _, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(link)
 
