@@ -235,7 +235,7 @@ hooksecurefunc("GuildNewsButton_SetText", function(button, text_color, text, tex
     if SanluliUtils then return end -- 如果SanluliUtils插件存在, 则不生效
     if not Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_APPLY_TO_GUILD_NEWS) then return end
 
-    if true and (text2 and type(text2) == "string") then
+    if text2 and type(text2) == "string" then
         text2 = text2:gsub("\124c[\\a-zA-Z0-9:]+\124Hitem:[^\124]+\124h%b[]\124h\124r", HandleItemLink)
         button.text:SetFormattedText(text, text1, text2, ...)
     end
