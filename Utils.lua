@@ -302,7 +302,8 @@ end
 --- RGB转换
 --------------------
 function Utils.GetRGBAFromHexColor(hex)
-    if strsub(hex, 1, 1) ~= "#" then
+    -- 存档里还没有这个颜色(老配置, 或用代理设置项的颜色项没写默认值)时按白色处理
+    if type(hex) ~= "string" or strsub(hex, 1, 1) ~= "#" then
         return 1, 1, 1, 1
     end
 
