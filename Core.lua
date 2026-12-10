@@ -5,6 +5,11 @@ _G[ADDON_NAME] = AddOn
 AddOn.Locale = {}	-- 本地化表
 AddOn.Modules = {}	-- 模块表
 
+-- 版本判定: 无限 (Camelot) 使用独立的 WOW_PROJECT_ID (18)
+-- 正式服为 WOW_PROJECT_MAINLINE, 怀旧各版本也各有独立 ID
+local PROJECT_FOREVER = rawget(_G, "WOW_PROJECT_FOREVER") or 18
+AddOn.IsForever = WOW_PROJECT_ID == PROJECT_FOREVER
+
 local ModuleOrder = {}	-- 模块创建顺序 (即文件加载顺序), 保证遍历顺序稳定
 
 local ADDON_DATABASE = ADDON_NAME.."DB"
