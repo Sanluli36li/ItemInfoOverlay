@@ -5,6 +5,11 @@ local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 local issecretvalue = issecretvalue or function() return false end
 
+-- 客户端判定: 与版本相关的逻辑按 WOW_PROJECT_ID 区分, 便于移植到怀旧服等客户端
+local function IsMainlineClient()
+    return WOW_PROJECT_ID == (WOW_PROJECT_MAINLINE or 1)
+end
+
 -- 角色名: 无限的角色名带后缀(区服/账号), 需要完整显示; 正式服保持原有名称
 local function GetDisplayUnitName(unit)
     if ItemInfoOverlay.IsForever then
@@ -142,6 +147,40 @@ local EQUIPMENT_SLOTS = {
     {slotId = 16, name = MAINHANDSLOT},
     {slotId = 17, name = SECONDARYHANDSLOT}
 }
+
+-- 经典系客户端(如无限)有远程/圣物栏位(18号), 名称按职业区分
+local RANGED_SLOT_ID = 18
+local HAS_RANGED_SLOT = not IsMainlineClient() and GetInventorySlotInfo("RANGEDSLOT") ~= nil
+if HAS_RANGED_SLOT then
+    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = RANGED_SLOT_ID, name = RANGEDSLOT, ranged = true }
+end
+
+-- 使用圣物(圣契/图腾/神像)的职业
+local RELIC_CLASSES = {
+    PALADIN = true,
+    SHAMAN = true,
+    DRUID = true,
+}
+
+local function GetRangedSlotName(unit)
+    -- 优先按栏位里的物品判断, 空栏位时再按职业推断
+    local link = GetInventoryItemLink(unit, RANGED_SLOT_ID)
+    if link then
+        local itemEquipLoc = select(9, C_Item.GetItemInfo(link))
+        if itemEquipLoc == "INVTYPE_RELIC" then
+            return RELICSLOT
+        elseif itemEquipLoc then
+            return RANGEDSLOT
+        end
+    end
+
+    local _, classFilename = UnitClass(unit)
+    if classFilename and RELIC_CLASSES[classFilename] then
+        return RELICSLOT
+    end
+
+    return RANGEDSLOT
+end
 
 local preview = false
 
@@ -609,6 +648,11 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
         self.Title:SetText(name)
 
+        -- 远程/圣物栏的名称按职业区分
+        if HAS_RANGED_SLOT and self.slots[RANGED_SLOT_ID] then
+            self.slots[RANGED_SLOT_ID].SlotName.Text:SetText(GetRangedSlotName(self.unit))
+        end
+
         local primaryStat
         local totalStats = {}
 
@@ -759,7 +803,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             end
         end
 
-        self:RefreshItemLevelAndSpec(totalItemLevel / 16, totalPvpItemLevel / 16)
+        self:RefreshItemLevelAndSpec(totalItemLevel / #EQUIPMENT_SLOTS, totalPvpItemLevel / #EQUIPMENT_SLOTS)
 
         local text = ""
 
@@ -936,6 +980,12 @@ local function UpdateSummaryPoints()
         characterRelative = CharacterFrameBg
     end
 
+    -- 无限等客户端把面板标签页竖排在右侧, 装备总览需要锚到标签栏右侧才不会被遮挡
+    local anchorFrame, anchorPoint = characterRelative, "TOPRIGHT"
+    if ItemInfoOverlay.IsForever and not CCS_TOAST and CharacterFrameModeTabs and CharacterFrameModeTabs:IsShown() then
+        anchorFrame, anchorPoint = CharacterFrameModeTabs, "TOPRIGHT"
+    end
+
     if preview then
         IIOEquipmentSummaryPlayerFrame:Show()
         IIOEquipmentSummaryPlayerFrame:SetParent(SettingsPanel)
@@ -951,7 +1001,7 @@ local function UpdateSummaryPoints()
 
         if PaperDollFrame:IsVisible() then
             IIOEquipmentSummaryInspectFrame:SetParent(PaperDollFrame)
-            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", characterRelative, "TOPRIGHT", 2, 0)
+            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, 0)
         else
             IIOEquipmentSummaryInspectFrame:SetParent(InspectFrame)
             IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
@@ -961,7 +1011,7 @@ local function UpdateSummaryPoints()
         IIOEquipmentSummaryPlayerFrame:Show()
 
         IIOEquipmentSummaryPlayerFrame:SetParent(PaperDollFrame)
-        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", characterRelative, "TOPRIGHT", 2, 0)
+        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, 0)
     else
         IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Hide()
