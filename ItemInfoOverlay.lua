@@ -485,6 +485,11 @@ end
 
 function Module:ReleaseItemInfoOverlay(frame)
     if frame.ItemInfoOverlay and pool:IsActive(frame.ItemInfoOverlay) then
+        if frame.ItemInfoOverlay.alwaysRefresh then
+            -- 常驻浮层(设置界面预览)不回收: 预览按钮绘制品质时会触发 SetItemButtonQuality 钩子走到这里
+            return
+        end
+
         frame.ItemInfoOverlay.frame = nil
         frame.ItemInfoOverlay.type = nil
         frame.ItemInfoOverlay.loadingLink = nil
