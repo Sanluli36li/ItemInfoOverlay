@@ -26,7 +26,10 @@ Utils.EquipLocCanEnchant = {}
 --------------------
 --- 计算结果缓存
 --------------------
--- 装等染色文本缓存 (键为物品链接+装等; 升级/附魔/宝石都会改变链接, 天然不存在脏数据)
+-- 装等染色缓存: 只存颜色前缀 (形如 "|cffa335ee"), 不存整段文本。
+-- 键为 物品链接 + isPvP: 传入的文本只影响拼接结果, 不参与颜色计算, 所以不必进键。
+-- 唯一的例外是低装等染色 (依赖传入的数字), 已在函数内提前判定, 不进这张表。
+-- 升级/附魔/宝石都会改变链接, 天然不存在脏数据。
 local coloredItemLevelCache = {}
 local averageItemLevelCache = nil
 local toyInfoCache = {}
@@ -291,10 +294,26 @@ function Utils.GetRGBAFromHexColor(hex)
 end
 
 function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
-    local cacheKey = itemLink.."|"..tostring(itemLevel)..(isPvP and "|P" or "")
+    -- 低装等染色在原实现里排在品质色与升级轨道色之后, 是最后一次无条件覆盖,
+    -- 所以提前判定并直接返回, 结果与"先算完其它颜色再覆盖"完全一致, 只是省掉那串无用计算。
+    -- 先用平均装等做纯算术预筛, 只有真的低装等时才去查品质, 避免命中路径产生额外的 API 调用。
+    if type(itemLevel) == "number"
+        and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel")
+        and itemLevel < select(1, GetCachedAverageItemLevel()) - ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.threshold")
+    then
+        local lowLevelQuality = C_Item.GetItemQualityByID(itemLink)
+        if lowLevelQuality and lowLevelQuality < 5 then
+            -- 传说品质以下 / 物品等级 < 最高平均物品等级 - 设置的等级差
+            local r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.color"))
+            return format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, itemLevel)
+        end
+    end
+
+    -- 除低装等外, 颜色只由 链接 + isPvP + 颜色设置 决定, 与传入的文本无关
+    local cacheKey = itemLink..(isPvP and "|P" or "")
     local cached = coloredItemLevelCache[cacheKey]
     if cached then
-        return cached
+        return cached..tostring(itemLevel).."|r"
     end
 
     local r, g, b = 1, 1, 1
@@ -326,18 +345,14 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         }, r, g, b)
     end
 
-    -- 低等级物品染色 (平均装等按换装事件缓存, 不再逐物品调用)
-    if type(itemLevel) == "number" and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel") then
-        local itemQuality = C_Item.GetItemQualityByID(itemLink)
-        if itemQuality and itemQuality < 5 and itemLevel < select(1, GetCachedAverageItemLevel()) - ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.threshold") then
-            -- 传说品质以下 / 物品等级 < 最高平均物品等级 - 设置的等级差
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.color"))
-        end
+    local prefix = format("|cff%02x%02x%02x", r * 255, g * 255, b * 255)
+
+    -- 物品数据还没进客户端缓存时 (GetItemInfo 返回 nil) 颜色只是兜底值, 不写入缓存以免被固化
+    if itemName then
+        coloredItemLevelCache[cacheKey] = prefix
     end
 
-    local result = format("|cff%02x%02x%02x%s|r", r * 255, g * 255, b * 255, itemLevel)
-    coloredItemLevelCache[cacheKey] = result
-    return result
+    return prefix..tostring(itemLevel).."|r"
 end
 
 -- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Mainline/Utils.lua
