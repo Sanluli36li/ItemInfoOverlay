@@ -398,84 +398,8 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     return result
 end
 
---------------------
---- 属性递减计算
---------------------
-
-local COMBAT_RATING_DECREASING = {  -- 递减曲线: 爆击, 急速, 精通, 全能
-    { 200, 126, 0 },
-    { 80, 66, 0.5 },
-    { 60, 54, 0.6 },
-    { 50, 47, 0.7 },
-    { 40, 39, 0.8 },
-    { 30, 30, 0.9 },
-}
-
-local COMBAT_RATING_DECREASING2 = { -- 递减曲线: 加速, 吸血, 闪避
-    {100, 49, 0},
-    {20, 17, 0.4},
-    {15, 14, 0.6},
-    {10, 10, 0.8},
-}
-
-local COMBAT_RATINGS = {
-    ITEM_MOD_CRIT_RATING_SHORT = { CR_CRIT_SPELL, COMBAT_RATING_DECREASING },
-    ITEM_MOD_HASTE_RATING_SHORT = { CR_HASTE_SPELL, COMBAT_RATING_DECREASING },
-    ITEM_MOD_MASTERY_RATING_SHORT = { CR_MASTERY, COMBAT_RATING_DECREASING },
-    ITEM_MOD_VERSATILITY = { CR_VERSATILITY_DAMAGE_DONE, COMBAT_RATING_DECREASING },
-    ITEM_MOD_CR_SPEED_SHORT = { CR_SPEED, COMBAT_RATING_DECREASING2 },
-    ITEM_MOD_CR_LIFESTEAL_SHORT = { CR_LIFESTEAL, COMBAT_RATING_DECREASING2 },
-    ITEM_MOD_CR_AVOIDANCE_SHORT = { CR_AVOIDANCE, COMBAT_RATING_DECREASING2 }
-}
-
-local function UpdateCombatStatsRatings()
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-
-    if not statsRatings then
-        statsRatings = {}
-        ItemInfoOverlay:SetConfig("statsRatings", statsRatings)
-    end
-
-    statsRatings[UnitLevel("player")] = {}
-
-    for i, stat in pairs(COMBAT_RATINGS) do
-        -- 这好用多了
-        statsRatings[UnitLevel("player")][i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
-    end
-end
-
-function Utils.GetCombatStatsRatings(stat, level)
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-    if not level then
-        level = UnitLevel("player")
-    end
-
-    if statsRatings and statsRatings[level] then
-        return statsRatings[level][stat]
-    end
-end
-
-function Utils.CalculateStatsRatings(stat, statNum, level)
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-    if not level then
-        level = UnitLevel("player")
-    end
-
-    if statNum and statNum > 0 and statsRatings and statsRatings[level] and statsRatings[level][stat] then
-        local bonus = statNum / statsRatings[level][stat]
-        -- 递减计算
-        local decreasing = COMBAT_RATINGS[stat] and COMBAT_RATINGS[stat][2]
-        if decreasing then
-            for i, data in ipairs(decreasing) do
-                if bonus > data[1] then
-                    return (bonus - data[1]) * data[3] + data[2], bonus
-                end
-            end
-        end
-
-        return bonus
-    end
-end
+-- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Mainline/Utils.lua
+-- 调用点需要判空: Utils.CalculateStatsRatings / Utils.GetCombatStatsRatings 在无限服不存在
 
 --------------------
 --- 装备信息数据
@@ -608,7 +532,9 @@ function Utils.IsPerferedArmorType(classID, subclassID, itemEquipLoc)
 end
 
 function Utils:AfterLogin()
-    UpdateCombatStatsRatings()
+    if Utils.UpdateCombatStatsRatings then
+        Utils.UpdateCombatStatsRatings()
+    end
 
     -- 预载入装备唯一信息名称
     for _, link in ipairs(PRELOAD_UNIQUENESS_LINKS) do
@@ -634,7 +560,9 @@ function Utils:NEW_TOY_ADDED()
 end
 
 function Utils:PLAYER_LEVEL_CHANGED()
-    UpdateCombatStatsRatings()
+    if Utils.UpdateCombatStatsRatings then
+        Utils.UpdateCombatStatsRatings()
+    end
 end
 Utils:RegisterEvent("PLAYER_LEVEL_CHANGED")
 

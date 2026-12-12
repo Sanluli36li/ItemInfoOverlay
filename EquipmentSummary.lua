@@ -79,8 +79,9 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 labels[#labels + 1] = "    "..label..": "
                 values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
 
+                -- 百分比列依赖正式服的装等-属性换算曲线 (无限服没有, 见 Mainline/Utils.lua)
                 local percentText = ""
-                if row.pctFormat and def.percentColumn then
+                if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                     local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
                     if bonus then
                         local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
@@ -555,7 +556,7 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["equipmentSummary.itemStats.tips.title"])
         GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.line1"], 1, 1, 1)
-        if self.level then
+        if self.level and Utils.GetCombatStatsRatings then
             GameTooltip:AddLine(" ")
             local critRating = Utils.GetCombatStatsRatings("ITEM_MOD_CRIT_RATING_SHORT", self.level)
             local hasteRating = Utils.GetCombatStatsRatings("ITEM_MOD_HASTE_RATING_SHORT", self.level)
@@ -684,7 +685,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         self.Title:SetText(name)
 
         -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
-        if HAS_RANGED_SLOT and self.slots[RANGED_SLOT_ID] then
+        -- (该栏位由版本文件登记, 正式服没有, 所以直接看有没有这一栏)
+        if self.slots[RANGED_SLOT_ID] then
             local rangedSlot = self.slots[RANGED_SLOT_ID]
             local rangedSlotName = GetRangedSlotName(self.unit)
             rangedSlot.slotName = rangedSlotName
