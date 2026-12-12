@@ -32,6 +32,7 @@ Settings.xml
 
 ItemInfoOverlay.xml
 CharacterFrameOverlay.xml
+Mainline\CharacterFrameOverlay.lua
 EquipmentSummary.xml
 
 ChatLink.lua

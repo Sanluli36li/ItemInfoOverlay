@@ -55,12 +55,15 @@ local EQUIPMENT_SLOTS = {
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
 
--- 无限: 角色面板底部是 主手 / 副手 / 圣物(远程) 三个栏位.
--- 主手沿用右侧; 圣物(远程)接过原本副手的左侧位置; 副手的装等与附魔改到图标下方居中显示.
-if ItemInfoOverlay.IsForever then
-    EQUIPMENT_SLOTS[18] = {id = 18, side = "LEFT", name = "Ranged", offsetY = -8}
-    EQUIPMENT_SLOTS[17].below = true
-end
+-- 版本差异由 Mainline/CharacterFrameOverlay.lua 与 Forever/CharacterFrameOverlay.lua 覆盖:
+-- 槽位表可以直接增改条目, 其余能力用下面的开关.
+Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
+
+-- PvP 物品等级 (只有正式服有)
+Module.HAS_PVP_ITEM_LEVEL = false
+
+-- 设置面板预览用的物品, 由版本文件填写 { id = ..., link = ... }
+Module.PREVIEW_ITEMS = nil
 
 local POINTS = {
     "TOPLEFT",
@@ -169,7 +172,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     end
 
     -- PvP物品等级 (仅正式服有)
-    if ItemInfoOverlay.IsMainlineClient then
+    if Module.HAS_PVP_ITEM_LEVEL then
         self.PvPItemLevel:SetFont(Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
         if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_ANCHOR_TO_ICON) then
             -- 自定义锚点
@@ -383,7 +386,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.ItemLevel:Hide()
     end
 
-    if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
+    if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
         if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
             if pvpItemLevel then
                 self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText(pvpItemLevel, itemLink, true))
@@ -706,20 +709,12 @@ end
 
 IIOCharacterFrameItemInfoOverlaySettingPreviewMixin = {}
 
--- 预览物品: 正式服用示例装备, 无限用经典装备 (图标与品质都由物品数据决定)
-local PREVIEW_ITEMS = {
-    retail = {
-        id = 220202,
-        link = "|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r",
-    },
-    forever = {
-        id = 22632,
-        link = "|cffff8000|Hitem:22632::::::::60:::::|h[埃提耶什，守护者的传说之杖]|h|r",
-    },
-}
-
+-- 预览物品: 由版本文件提供 (正式服的示例装备 / 无限的经典装备), 图标与品质都由物品数据决定
 function IIOCharacterFrameItemInfoOverlaySettingPreviewMixin:OnLoad()
-    local preview = ItemInfoOverlay.IsForever and PREVIEW_ITEMS.forever or PREVIEW_ITEMS.retail
+    local preview = Module.PREVIEW_ITEMS
+    if not preview then
+        return
+    end
 
     local buttons = { self.itemButton1, self.itemButton2 }
     local slots = { 1, 6 }
