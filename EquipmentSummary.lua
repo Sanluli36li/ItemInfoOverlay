@@ -1000,15 +1000,13 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             + 12
 
         self:SetHeight(height)
-    else
-
     end
 end
 
 function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel)
     local className, classFilename = UnitClass(self.unit)
     local classColor = C_ClassColor.GetClassColor(classFilename)
-    local hexColorMarkup = "|cfffffff"
+    local hexColorMarkup = "|cffffffff"
 
     if classColor then
         hexColorMarkup = classColor:GenerateHexColorMarkup()
