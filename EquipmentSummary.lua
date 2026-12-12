@@ -3,7 +3,6 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
-local issecretvalue = issecretvalue or function() return false end
 
 -- 角色名: 无限的角色名带后缀(区服/账号), 需要完整显示; 正式服保持原有名称
 local function GetDisplayUnitName(unit)
@@ -987,20 +986,10 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
         hexColorMarkup = classColor:GenerateHexColorMarkup()
     end
 
+    -- 专精: 各版本的取法不同, 分别在 Mainline/Utils.lua 与 Forever/Utils.lua 里实现
     local specName, specIcon
-    -- 无限没有正式服那样的专精切分, 不取专精信息, 只显示职业名
-    if not ItemInfoOverlay.IsForever then
-        if self.unit == "player" then
-            local specIndex = C_SpecializationInfo.GetSpecialization()
-            if specIndex then
-                _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-            end
-        else
-            local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
-            if specID and not issecretvalue(specID) and specID ~= 0 then
-                _, specName, _, specIcon = GetSpecializationInfoByID(specID)
-            end
-        end
+    if Utils.GetSpecNameAndIcon then
+        specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)
     end
 
     if pvpItemLevel and pvpItemLevel > itemLevel then
@@ -1198,3 +1187,29 @@ function Module:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
     ScheduleRefresh()
 end
 Module:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+
+-- 天赋点变化: 无限的专精是按天赋点数推出来的, 改天赋后要重算
+local function RefreshPlayerSummary()
+    if IIOEquipmentSummaryPlayerFrame and IIOEquipmentSummaryPlayerFrame:IsShown() then
+        IIOEquipmentSummaryPlayerFrame:Refresh()
+    end
+end
+
+function Module:CHARACTER_POINTS_CHANGED()
+    RefreshPlayerSummary()
+end
+Module:RegisterEvent("CHARACTER_POINTS_CHANGED")
+
+function Module:TRAIT_CONFIG_UPDATED()
+    RefreshPlayerSummary()
+end
+Module:RegisterEvent("TRAIT_CONFIG_UPDATED")
+
+-- 观察对象的天赋数据到达: 重算装备总览(专精靠天赋点数, 数据晚于装备到达)
+function Module:INSPECT_READY(guid)
+    local frame = ItemInfoOverlay.IsForever and IIOEquipmentSummaryInspectFrame
+    if frame and frame:IsShown() and frame.unit and UnitGUID(frame.unit) == guid then
+        frame:Refresh()
+    end
+end
+Module:RegisterEvent("INSPECT_READY")

@@ -29,3 +29,21 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_HOLDABLE = {0, 120},    -- 副手
 }
 
+-- 专精: 正式服直接查专精信息 (玩家查当前专精, 他人查观察到的专精)
+local issecretvalue = issecretvalue or function() return false end
+
+function Utils.GetSpecNameAndIcon(unit)
+    if unit == "player" then
+        local specIndex = C_SpecializationInfo.GetSpecialization()
+        if specIndex then
+            local _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
+            return specName, specIcon
+        end
+    else
+        local specID = C_SpecializationInfo.GetInspectSpecialization(unit)
+        if specID and not issecretvalue(specID) and specID ~= 0 then
+            local _, specName, _, specIcon = GetSpecializationInfoByID(specID)
+            return specName, specIcon
+        end
+    end
+end

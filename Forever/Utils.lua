@@ -29,3 +29,55 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_SHIELD = true,          -- 盾牌
 }
 
+-- 专精: 无限的客户端没有专精 ID 数据 (GetSpecIDs 返回空, GetSpecialization 只是默认值),
+-- 天赋界面是按"树组"组织的, 每个树组带已用点数 currencyInfos[1].spent,
+-- 点数最高的树组就是玩家的主天赋.
+-- 观察他人时配置 ID 用 INSPECT_TRAIT_CONFIG_ID (-1), 客户端会映射到当前观察对象的天赋.
+local INSPECT_TRAIT_CONFIG_ID = (Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID) or -1
+
+function Utils.GetSpecNameAndIcon(unit)
+    if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetGroupDisplayInfoByTreeID and C_Traits.GetGroupCurrencyInfo) then
+        return nil
+    end
+
+    local configID
+    if unit and unit ~= "player" then
+        configID = INSPECT_TRAIT_CONFIG_ID
+    elseif C_ClassTalents and C_ClassTalents.GetActiveConfigID then
+        configID = C_ClassTalents.GetActiveConfigID()
+    end
+
+    local configInfo = configID and C_Traits.GetConfigInfo(configID)
+    local treeID = configInfo and configInfo.treeIDs and configInfo.treeIDs[1]
+    local displayInfos = treeID and C_Traits.GetGroupDisplayInfoByTreeID(treeID)
+    if not displayInfos or #displayInfos == 0 then
+        return nil
+    end
+
+    local groupIDs = {}
+    for _, displayInfo in ipairs(displayInfos) do
+        groupIDs[#groupIDs + 1] = displayInfo.groupID
+    end
+
+    local spentByGroupID = {}
+    local groupInfos = C_Traits.GetGroupCurrencyInfo(configID, groupIDs)
+    for _, groupInfo in ipairs(groupInfos or {}) do
+        local currencyInfo = groupInfo.currencyInfos and groupInfo.currencyInfos[1]
+        spentByGroupID[groupInfo.traitNodeGroupID] = currencyInfo and currencyInfo.spent or 0
+    end
+
+    local bestDisplayInfo, bestSpent = nil, 0
+    for _, displayInfo in ipairs(displayInfos) do
+        local spent = spentByGroupID[displayInfo.groupID] or 0
+        if spent > bestSpent then
+            bestDisplayInfo, bestSpent = displayInfo, spent
+        end
+    end
+
+    -- 三系都没有点数 (新号 / 天赋数据未到) 时不算专精
+    if not bestDisplayInfo then
+        return nil
+    end
+
+    return bestDisplayInfo.displayName, bestDisplayInfo.icon
+end
