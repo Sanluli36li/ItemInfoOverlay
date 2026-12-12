@@ -743,10 +743,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                 end
 
-                -- 从鼠标提示中获取物品属性, 以获得正确的主属性及附魔、宝石提供的属性
-                -- 提示里拿不到的法强/攻强再补一次 C_Item.GetItemStats
-                local stats, pstat = Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
-                Utils.SupplementStatsFromApi(stats, link)
+                -- 物品属性: 装备自身取 C_Item.GetItemStats 的准确值, 附魔 / 宝石的增量来自鼠标提示
+                local stats, pstat = Utils.GetItemStats(link, tooltipInfo)
 
                 if stats then
                     for stat, value in pairs(stats) do

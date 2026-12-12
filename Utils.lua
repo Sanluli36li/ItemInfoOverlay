@@ -284,44 +284,34 @@ function Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
     end
 end
 
--- 有几项属性的鼠标提示行格式与 ITEM_MOD_* 对不上 (例如法强), 只能从 C_Item.GetItemStats 取
-local API_STAT_KEYS = {
-    "ITEM_MOD_SPELL_POWER_SHORT",   -- 法术强度
-    "ITEM_MOD_ATTACK_POWER_SHORT",  -- 攻击强度
-}
+-- 物品属性 = GetItemStats 的装备自身数值 + 鼠标提示里多出来的部分 (附魔 / 宝石 / 插槽)
+-- 不逐行判断属性来源: 提示里的合计本身就含装备自身, 减掉 API 基数剩下的就是附魔宝石的贡献,
+-- 这样既不用赌客户端给每行什么 type, API 里有而提示里没有的属性 (法强) 也不会漏
+function Utils.GetItemStats(itemLink, tooltipInfo)
+    local tooltipStats, primaryStat = Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
 
--- 用 API 补上鼠标提示里缺的这几项
--- 提示里已经解析到的属性不再从 API 取, 避免同一个属性算两遍
-function Utils.SupplementStatsFromApi(stats, itemLink)
-    if not stats or not itemLink or not (C_Item and C_Item.GetItemStats) then
-        return stats
-    end
-
-    local missingKeys
-    for _, key in ipairs(API_STAT_KEYS) do
-        if _G[key] and stats[key] == nil then
-            missingKeys = missingKeys or {}
-            missingKeys[#missingKeys + 1] = key
-        end
-    end
-
-    if not missingKeys then
-        return stats
-    end
-
-    local apiStats = C_Item.GetItemStats(itemLink)
+    local apiStats = C_Item and C_Item.GetItemStats and itemLink and C_Item.GetItemStats(itemLink)
     if not apiStats then
-        return stats
+        return tooltipStats, primaryStat
     end
 
-    for _, key in ipairs(missingKeys) do
-        local value = apiStats[key]
-        if type(value) == "number" and value ~= 0 then
-            stats[key] = value
+    local stats = {}
+    -- 装备自身的准确数值
+    for stat, value in pairs(apiStats) do
+        if type(stat) == "string" and type(value) == "number" then
+            stats[stat] = value
         end
     end
 
-    return stats
+    -- 提示里比装备自身多出来的部分
+    for stat, value in pairs(tooltipStats or {}) do
+        local base = stats[stat] or 0
+        if value > base then
+            stats[stat] = value
+        end
+    end
+
+    return stats, primaryStat
 end
 
 --------------------
