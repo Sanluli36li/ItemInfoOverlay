@@ -2,7 +2,6 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
 
--- 可附魔的装备类型 (true / false, 或 { 最低装等, 最高装等 })
 Utils.EquipLocCanEnchant = {
     INVTYPE_HEAD = {120, 999},      -- 头部 (至暗之夜 120+)
     INVTYPE_NECK = {0, 120},        -- 颈部
@@ -206,7 +205,7 @@ function Utils.UpdateCombatStatsRatings()
     statsRatings[UnitLevel("player")] = {}
 
     for i, stat in pairs(COMBAT_RATINGS) do
-        -- 这好用多了
+        -- 1 点评级能换多少百分比, 取倒数即 1% 所需的评级点数
         statsRatings[UnitLevel("player")][i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
     end
 end

@@ -554,10 +554,6 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
 
 
                                 IIOTooltip:Show()
-                                --GameTooltip.shoppingTooltips[1]:SetOwner(GameTooltip, "ANCHOR_NONE")
-                                --GameTooltip.shoppingTooltips[1]:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
-                                --GameTooltip.shoppingTooltips[1]:SetHyperlink(self.addSocketItemLink)
-                                --GameTooltip.shoppingTooltips[1]:Show()
                             end
                             GameTooltip:Show()
                         end)
@@ -727,7 +723,7 @@ function IIOCharacterFrameItemInfoOverlaySettingPreviewMixin:OnLoad()
 end
 
 --------------------
--- 
+-- 创建浮层
 --------------------
 
 function Module:CreateItemInfoOverlay(frame, slot)

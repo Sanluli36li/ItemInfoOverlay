@@ -139,7 +139,6 @@ local function HandleItemLink(itemLink)
                 displayType = "|cffffffffBoE|r||"..displayType
             elseif bonding == 10 then
                 -- 装备前战团绑定
-                -- displayType = "|cff00ccffWuE|r||"..displayType
             end
         end
 
@@ -149,13 +148,10 @@ local function HandleItemLink(itemLink)
     end
 
     -- 重新格式化钥石物品
-    --[[
-        注:
-        钥石有两种格式 分别为"|Hitem:XXXX|h[史诗钥石]|h"的物品形式以及"|Hkeystone:XXXX|h[钥石：XXXX(10)]"的钥石形式
-        但将背包中的钥石链接至聊天框会自动转化为钥石格式而非物品格式
-        物品格式的钥石链接仅在获得钥石时或与林多尔米对话更换或降低钥石时使用
-        此处代码将统一两种链接的显示效果 (钥石格式的链接显然要直观不少)
-    ]]
+    -- 钥石有两种链接格式: "|Hitem:XXXX|h[史诗钥石]|h" 的物品形式, 以及
+    -- "|Hkeystone:XXXX|h[钥石：XXXX(10)]" 的钥石形式. 把背包里的钥石链接到聊天框会
+    -- 自动转成钥石格式, 物品形式只在获得钥石或与林多尔米对话更换/降低钥石时出现,
+    -- 所以这里统一成钥石格式显示 (更直观)
     if classID == Enum.ItemClass.Reagent and subclassID == Enum.ItemReagentSubclass.Keystone then
         local data = strsplittable(":", metaData)
         if tonumber(data[16]) and tonumber(data[18]) then
@@ -173,9 +169,9 @@ local function HandleItemLink(itemLink)
     elseif
         bonding == Enum.TooltipDataItemBinding.Account or                   -- 战团绑定
         bonding == Enum.TooltipDataItemBinding.BnetAccount or               -- 战网通行证绑定 (疑似弃用)
-        bonding == Enum.TooltipDataItemBinding.BindToBnetAccount or         -- 绑定至战团 (为什么会有这么多种?)
+        bonding == Enum.TooltipDataItemBinding.BindToBnetAccount or         -- 绑定至战团
         bonding == Enum.TooltipDataItemBinding.AccountUntilEquipped or      -- 装备前战团绑定
-        bonding == Enum.TooltipDataItemBinding.BindToAccountUntilEquipped   -- 装备前战团绑定 (为什么会有这么多种?)
+        bonding == Enum.TooltipDataItemBinding.BindToAccountUntilEquipped   -- 装备前战团绑定
     then
         -- 战团绑定/装备前战团绑定的物品
         color = "ff00ccff"

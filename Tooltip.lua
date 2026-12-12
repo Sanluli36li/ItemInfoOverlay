@@ -171,13 +171,11 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(self
 end)
 
 hooksecurefunc("InspectUnit", function (unit)
-    -- print("InspectUnit:", unit, UnitGUID(unit))
     isBlzInspecting = true
     isIIOInspecting = false
 end)
 
 hooksecurefunc("NotifyInspect", function(unit)
-    -- print("NotifyInspect:", unit, UnitGUID(unit))
     lastInspectTime = GetTime()
     lastInspectGuid = UnitGUID(unit)
 
@@ -185,7 +183,6 @@ hooksecurefunc("NotifyInspect", function(unit)
 end)
 
 hooksecurefunc("ClearInspectPlayer", function()
-    -- print("ClearInspectPlayer")
     lastInspectTime = nil
     lastInspectGuid = nil
     isBlzInspecting = false
@@ -197,9 +194,7 @@ function Module:INSPECT_READY(guid)
 
     if Module:GetConfig(CONFIG_ITEM_LEVEL) then
         local unit = UnitTokenFromGUID(guid)
-        -- print("INSPECT_READY:", guid, unit)
         if unit then
-            -- print(C_PaperDollInfo.GetInspectItemLevel(unit))
             local itemLevel = C_PaperDollInfo.GetInspectItemLevel(unit)
             playerItemLevelCache[guid] = { GetTime(), itemLevel }
 

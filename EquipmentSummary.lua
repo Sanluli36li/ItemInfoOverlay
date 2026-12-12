@@ -411,7 +411,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
             itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         end
 
-        -- 从API获取属性, 而非鼠标提示, 避免绿字分布被附魔/宝石污染
+        -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
         local stats = C_Item.GetItemStats(itemLink)
         if Module:GetConfig(CONFIG_STAT_ICON) and stats then
             self:ToggleStats(

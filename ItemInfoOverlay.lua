@@ -448,13 +448,12 @@ function IIOItemInfoOverlaySettingPreviewMixin:OnLoad()
 end
 
 --------------------
--- 
+-- 创建浮层
 --------------------
 
 function Module:CreateItemInfoOverlay(frame)
     frame.ItemInfoOverlay = pool:Acquire()
     frame.ItemInfoOverlay:SetParent(frame)
-    -- frame.ItemInfoOverlay = CreateFrame("Frame", nil, frame, "IIOItemInfoOverlayTemplate")
 
     local overlay = frame.ItemInfoOverlay
     overlay.frame = frame

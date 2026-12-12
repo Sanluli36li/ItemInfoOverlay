@@ -16,7 +16,7 @@ AddOn.IsForever = WOW_PROJECT_ID == PROJECT_FOREVER
 -- 正式服: 与怀旧、无限区分
 AddOn.IsMainlineClient = WOW_PROJECT_ID == PROJECT_MAINLINE
 
--- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃尽远征之后的版本才有
+-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
 AddOn.HasItemSockets = not (AddOn.IsForever or WOW_PROJECT_ID == PROJECT_CLASSIC)
 
 local ModuleOrder = {}	-- 模块创建顺序 (即文件加载顺序), 保证遍历顺序稳定
@@ -155,8 +155,6 @@ function AddOn:GetModule(name)
 		return self.Modules[name]
 	end
 end
-
--- setmetatable(AddOn, {__index = AddOn.Modules})
 
 function AddOn:ForAllModules(event, ...)
 	for _, name in ipairs(ModuleOrder) do

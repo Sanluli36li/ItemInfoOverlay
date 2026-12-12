@@ -2,7 +2,6 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
 
--- 可附魔的装备类型 (true / false, 或 { 最低装等, 最高装等 })
 Utils.EquipLocCanEnchant = {
     INVTYPE_HEAD = true,            -- 头部
     INVTYPE_NECK = true,            -- 颈部
