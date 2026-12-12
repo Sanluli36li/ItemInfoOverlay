@@ -31,6 +31,7 @@ Locales\locales.xml
 Settings.xml
 
 ItemInfoOverlay.xml
+Forever\ItemInfoOverlay.lua
 CharacterFrameOverlay.xml
 Forever\CharacterFrameOverlay.lua
 EquipmentSummary.xml
