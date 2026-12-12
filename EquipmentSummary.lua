@@ -43,6 +43,103 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d",
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
+-- 属性统计的显示口径: 每个版本一套行定义, 值从 totalStats(采集自鼠标提示) 里取
+-- key       采集键 (Utils 的 COLLECT_KEYS 里必须有它, 否则读到的恒为 0)
+-- primary   true 表示动态取 primaryStat (正式服单主属性)
+-- color     数值颜色
+-- optional  true 表示数值为 0 时整行省略
+-- pct       百分比列的格式 (仅 mainline 用; 无限没有装等换算曲线, 整列隐藏)
+-- pctColor  百分比颜色, 达到递减阈值时改为黄色
+local STAT_PERCENT_FORMAT = {
+    default = function(bonus)
+        return format("%.1f%%", bonus)
+    end,
+    -- 精通按专精系数显示
+    mastery = function(bonus, ctx)
+        if ctx.masteryCoefficient then
+            return format("%.1f%% (x%.2f)", bonus, ctx.masteryCoefficient)
+        end
+        return format("%.1f%%", bonus)
+    end,
+    -- 全能分成增伤/减伤两半
+    versatility = function(bonus)
+        return format("%.1f%%|cff7f7f7f/|r%.1f%%", bonus, bonus / 2)
+    end,
+}
+
+local STAT_ROW_DEFS = {
+    mainline = {
+        percentColumn = true,
+        rows = {
+            { primary = true, color = "ffffffff", fallback = L["equipmentSummary.mainStat"] },
+            { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
+            { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", pct = "default" },
+            { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", pct = "default" },
+            { key = "ITEM_MOD_MASTERY_RATING_SHORT", color = "ff00ff00", pct = "mastery" },
+            { key = "ITEM_MOD_VERSATILITY", color = "ff00ff00", pct = "versatility" },
+            { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
+            { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
+            { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
+        },
+    },
+    -- 无限: 力/敏/智各司其职, 不合成"主属性"一行; 无精通/全能/装等百分比换算
+    forever = {
+        percentColumn = false,
+        rows = {
+            { key = "ITEM_MOD_STRENGTH_SHORT", color = "ffffffff", optional = true },
+            { key = "ITEM_MOD_AGILITY_SHORT", color = "ffffffff", optional = true },
+            { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
+            { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
+            { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
+            { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_EXPERTISE_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_RESILIENCE_RATING_SHORT", color = "ff00ff00", optional = true },
+            { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true },
+            { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true },
+            { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true },
+        },
+    },
+}
+
+local function GetStatRowDef()
+    return ItemInfoOverlay.IsForever and STAT_ROW_DEFS.forever or STAT_ROW_DEFS.mainline
+end
+
+-- 三列(标签/数值/百分比)必须逐行同步生成: 三个 FontString 是底部对齐的,
+-- 行数一致才能对得上, 所以没有百分比的行走空行
+local function BuildStatTexts(def, totalStats, primaryStat, ctx)
+    local labels = { format("|cffffd200%s:|r", L["equipmentSummary.equipmentStats"]) }
+    local values = { "" }
+    local percents = { "" }
+
+    for _, row in ipairs(def.rows) do
+        local key = row.primary and primaryStat or row.key
+        local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and _G[key])
+        if label then
+            local value = totalStats[key] or 0
+            if not row.optional or value > 0 then
+                labels[#labels + 1] = "    "..label..": "
+                values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
+
+                local percentText = ""
+                if row.pct and def.percentColumn then
+                    local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
+                    if bonus then
+                        local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
+                        percentText = format(" |c%s%s|r", color, STAT_PERCENT_FORMAT[row.pct](bonus, ctx))
+                    end
+                end
+                percents[#percents + 1] = percentText
+            end
+        end
+    end
+
+    return table.concat(labels, "\n"), table.concat(values, "\n"), table.concat(percents, "\n")
+end
+
 local ITEM_UPGRADE_WIDTH_TEXT = {
     [1] = L["color.itemLevel.itemUpgrade.myth"].." 6/6",
     [2] = L["color.itemLevel.itemUpgrade.myth"],
@@ -844,66 +941,24 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         self.InfoText:SetText(text)
 
         if Module:GetConfig(CONFIG_ITEM_STATS) then
-            local critBonus, critBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CRIT_RATING_SHORT", totalStats.ITEM_MOD_CRIT_RATING_SHORT, level)
-            local hasteBonus, hasteBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_HASTE_RATING_SHORT", totalStats.ITEM_MOD_HASTE_RATING_SHORT, level)
-            local masteryBonus, masteryBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_MASTERY_RATING_SHORT", totalStats.ITEM_MOD_MASTERY_RATING_SHORT, level)
-            local versBonus, versBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_VERSATILITY", totalStats.ITEM_MOD_VERSATILITY, level)
-            local masteryCoefficient = (self.unit == "player" and select(2, GetMasteryEffect()))
-
-            local text1 = (
-                format("|cffffd200%s:|r\n", L["equipmentSummary.equipmentStats"])..
-                format("    %s: \n", _G[primaryStat] or L["equipmentSummary.mainStat"])..
-                format("    %s: \n", ITEM_MOD_STAMINA_SHORT.."")..
-                format("    %s: \n", ITEM_MOD_CRIT_RATING_SHORT.."")..
-                format("    %s: \n", ITEM_MOD_HASTE_RATING_SHORT)..
-                format("    %s: \n", ITEM_MOD_MASTERY_RATING_SHORT)..
-                format("    %s: \n", ITEM_MOD_VERSATILITY)
-            )
-            local text2 = ( -- 属性数值
-                "\n"..
-                format("|cffffffff%d|r\n", totalStats[primaryStat] or 0)..
-                format("|cffffffff%d|r\n", totalStats.ITEM_MOD_STAMINA_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_CRIT_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_HASTE_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_MASTERY_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_VERSATILITY or 0)
-            )
-            local text3 = ( -- 属性百分比
-                "\n\n\n"..
-                format(" |c%s%s|r\n", (critBonus2 and "ffffff00") or "ff00ff00", (critBonus and format("%.1f%%", critBonus)) or "")..
-                format(" |c%s%s|r\n", (hasteBonus2 and "ffffff00") or "ff00ff00", (hasteBonus and format("%.1f%%", hasteBonus)) or "")..
-                format(" |c%s%s|r%s\n", (masteryBonus2 and "ffffff00") or "ff00ff00", (masteryBonus and format("%.1f%%", masteryBonus)) or "", (masteryCoefficient and format(" (x%.2f)", masteryCoefficient) or ""))..
-                format(" |c%s%s|r\n", (versBonus2 and "ffffff00") or "ff00ff00", (versBonus and format("%.1f%%|cff7f7f7f/|r%.1f%%", versBonus, versBonus / 2)) or "")
-            )
-
-            -- 次要属性 (加速 吸血 闪避)
-            if totalStats.ITEM_MOD_CR_SPEED_SHORT and totalStats.ITEM_MOD_CR_SPEED_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_SPEED_SHORT", totalStats.ITEM_MOD_CR_SPEED_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_SPEED_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_SPEED_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
-            if totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT and totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_LIFESTEAL_SHORT", totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_LIFESTEAL_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
-            if totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT and totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_AVOIDANCE_SHORT", totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_AVOIDANCE_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
+            local def = GetStatRowDef()
+            local ctx = {
+                level = level,
+                masteryCoefficient = (ItemInfoOverlay.IsMainlineClient and self.unit == "player" and select(2, GetMasteryEffect())) or nil,
+            }
+            local text1, text2, text3 = BuildStatTexts(def, totalStats, primaryStat, ctx)
 
             self.ItemStatsText1:SetText(text1)
             self.ItemStatsText2:SetText(text2)
-            self.ItemStatsText3:SetText(text3)
+            -- 无限没有装等-属性换算曲线, 百分比整列隐藏
+            self.ItemStatsText3:SetShown(def.percentColumn)
+            self.ItemStatsText3:SetText(def.percentColumn and text3 or "")
             self.ItemStatsTips:Show()
         else
             self.ItemStatsText1:SetText()
             self.ItemStatsText2:SetText()
             self.ItemStatsText3:SetText()
+            self.ItemStatsText3:SetShown(true)
             self.ItemStatsTips:Hide()
         end
 

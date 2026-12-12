@@ -331,19 +331,31 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     end
 end
 
-local ITEM_STATS = {
+-- 从鼠标提示里解析哪些属性: 客户端没有对应 globalstring 的键直接跳过,
+-- 否则下面拼正则时的 _G[stat] 会索引 nil
+local COLLECT_KEYS = {}
+for _, stat in ipairs({
     "ITEM_MOD_STRENGTH_SHORT",          -- 力量
     "ITEM_MOD_AGILITY_SHORT",           -- 敏捷
     "ITEM_MOD_INTELLECT_SHORT",         -- 智力
     "ITEM_MOD_STAMINA_SHORT",           -- 耐力
+    "ITEM_MOD_SPIRIT_SHORT",            -- 精神
     "ITEM_MOD_CRIT_RATING_SHORT",       -- 爆击
     "ITEM_MOD_HASTE_RATING_SHORT",      -- 急速
     "ITEM_MOD_MASTERY_RATING_SHORT",    -- 精通
     "ITEM_MOD_VERSATILITY",             -- 全能
+    "ITEM_MOD_HIT_RATING_SHORT",        -- 命中
+    "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", -- 护甲穿透
+    "ITEM_MOD_EXPERTISE_RATING_SHORT",  -- 精准
+    "ITEM_MOD_RESILIENCE_RATING_SHORT", -- 韧性
     "ITEM_MOD_CR_SPEED_SHORT",          -- 加速
     "ITEM_MOD_CR_LIFESTEAL_SHORT",      -- 吸血
     "ITEM_MOD_CR_AVOIDANCE_SHORT",      -- 闪避
-}
+}) do
+    if _G[stat] then
+        COLLECT_KEYS[#COLLECT_KEYS + 1] = stat
+    end
+end
 
 function Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
     if tooltipInfo and tooltipInfo.lines then
@@ -352,7 +364,7 @@ function Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
 
         for _, line in ipairs(tooltipInfo.lines) do
             local lineText = line.leftText:gsub("[, ]", "")
-            for i, stat in ipairs(ITEM_STATS) do
+            for i, stat in ipairs(COLLECT_KEYS) do
                 local value = tonumber(lineText:match("%+([0-9]+)".._G[stat]:gsub(" ", "")))
                 local color = line.leftColor:GenerateHexColorNoAlpha()
 
