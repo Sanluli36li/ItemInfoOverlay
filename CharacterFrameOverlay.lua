@@ -335,6 +335,52 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
     end
 end
 
+-- 插槽图标的悬停提示: 三种状态(已插宝石 / 空插槽 / 可打孔)共用一个 OnEnter,
+-- 状态由 SetItemData 写进图标字段, 脚本本身只在创建时挂一次,
+-- 避免每次刷新(每个物品 3 个孔位)都新建一对闭包
+local function SocketIconOnEnter(self)
+    if self.socketMaxSockets then
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetText(L["characterFrame.socket.displayMaxSockets.message"])
+
+        if self.addSocketItemLink then
+            IIOTooltip:SetOwner(GameTooltip, "ANCHOR_NONE")
+            IIOTooltip:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
+            IIOTooltip:SetHyperlink(self.addSocketItemLink)
+
+            if self.addSocketItemSource then
+                IIOTooltip:AddLine(" ")
+                IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..self.addSocketItemSource])
+            end
+
+            IIOTooltip:Show()
+        end
+        GameTooltip:Show()
+    elseif self.gemLink then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(self.gemLink)
+        GameTooltip:Show()
+    elseif self.socketText then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.socketText)
+        GameTooltip:Show()
+    end
+end
+
+local function SocketIconOnLeave()
+    GameTooltip:Hide()
+    if GameTooltip.shoppingTooltips and GameTooltip.shoppingTooltips[1] then
+        GameTooltip.shoppingTooltips[1]:Hide()
+    end
+    IIOTooltip:Hide()
+end
+
+-- 创建浮层时挂一次; 之后刷新只改字段, 不再重建闭包
+local function SetSocketIconScripts(socketIcon)
+    socketIcon:SetScript("OnEnter", SocketIconOnEnter)
+    socketIcon:SetScript("OnLeave", SocketIconOnLeave)
+end
+
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
     self.currentItemLink = itemLink
 
@@ -440,6 +486,9 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                 local socketIcon = self["GemSocket"..i]
                 local gemID = C_Item.GetItemGemID(itemLink, i)
 
+                -- 每次刷新先清掉上一个物品留下的悬停数据, 下面的分支只填自己需要的那项
+                socketIcon.gemLink, socketIcon.socketText, socketIcon.addSocketItemLink, socketIcon.socketMaxSockets = nil, nil, nil, nil
+
                 if gemID then
                     -- 等待缓存宝石图标的处理方式来自 [Interface\\AddOns\\Blizzard_UIPanels_Game\\Mainline\\PaperDollFrame.lua]:2799
                     local gemItem = Item:CreateFromItemID(gemID)
@@ -462,6 +511,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
 
                         if not gemIcon then
                             -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
+                            socketIcon.gemLink = nil
                             socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
                             socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                             socketIcon:SetAlpha(1)
@@ -479,15 +529,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                         socketIcon:SetAlpha(1)
 
-                        socketIcon:SetScript("OnEnter", function(self)
-                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                            GameTooltip:SetHyperlink(gemLink)
-                            GameTooltip:Show()
-                        end)
-
-                        socketIcon:SetScript("OnLeave", function()
-                            GameTooltip:Hide()
-                        end)
+                        -- 悬停提示由 SocketIconOnEnter 统一处理, 这里只更新状态
+                        socketIcon.gemLink = gemLink
 
                         if professionQuality then
                             socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
@@ -506,15 +549,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                             socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                             socketIcon:SetAlpha(1)
 
-                            socketIcon:SetScript("OnEnter", function(self)
-                                GameTooltip:SetOwner(socketIcon, "ANCHOR_RIGHT")
-                                GameTooltip:SetText(itemGemSocketsText[i])
-                                GameTooltip:Show()
-                            end)
-
-                            socketIcon:SetScript("OnLeave", function()
-                                GameTooltip:Hide()
-                            end)
+                            -- 空插槽: 悬停显示插槽类型名称
+                            socketIcon.socketText = itemGemSocketsText[i]
 
                             socketIcon:Show()
                             socketIcon.Quality:Hide()
@@ -538,31 +574,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         socketIcon:GetNormalTexture():SetVertexColor(1,0, 0)
                         socketIcon:SetAlpha(0.75)
 
-                        socketIcon:SetScript("OnEnter", function(self)
-                            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-                            GameTooltip:SetText(L["characterFrame.socket.displayMaxSockets.message"])
-
-                            if self.addSocketItemLink then
-                                IIOTooltip:SetOwner(GameTooltip, "ANCHOR_NONE")
-                                IIOTooltip:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
-                                IIOTooltip:SetHyperlink(self.addSocketItemLink)
-
-                                if self.addSocketItemSource then
-                                    IIOTooltip:AddLine(" ")
-                                    IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..self.addSocketItemSource])
-                                end
-
-
-                                IIOTooltip:Show()
-                            end
-                            GameTooltip:Show()
-                        end)
-
-                        socketIcon:SetScript("OnLeave", function()
-                            GameTooltip:Hide()
-                            GameTooltip.shoppingTooltips[1]:Hide()
-                            IIOTooltip:Hide()
-                        end)
+                        -- 可打孔(红色棱彩): 悬停显示说明与加孔物品的提示
+                        socketIcon.socketMaxSockets = true
 
                         socketIcon:Show()
                         socketIcon.Quality:Hide()
@@ -751,6 +764,14 @@ function Module:CreateItemInfoOverlay(frame, slot)
 
         overlay:SetSide(EQUIPMENT_SLOTS[slot].side == "LEFT")
         overlay:UpdateAppearance()
+
+        -- 插槽图标的悬停脚本只挂一次, 之后刷新只改 gemLink / socketText / addSocketItemLink
+        for i = 1, 3 do
+            local socketIcon = overlay["GemSocket"..i]
+            if socketIcon then
+                SetSocketIconScripts(socketIcon)
+            end
+        end
     end
 
     return overlay
