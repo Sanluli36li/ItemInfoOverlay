@@ -34,6 +34,7 @@ ItemInfoOverlay.xml
 CharacterFrameOverlay.xml
 Mainline\CharacterFrameOverlay.lua
 EquipmentSummary.xml
+Mainline\EquipmentSummary.lua
 
 ChatLink.lua
 Tooltip.lua

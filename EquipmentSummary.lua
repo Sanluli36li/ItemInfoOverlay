@@ -4,9 +4,9 @@ local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 
--- 角色名: 无限的角色名带后缀(区服/账号), 需要完整显示; 正式服保持原有名称
+-- 角色名: 部分客户端(无限)的角色名带后缀(区服/账号), 需要完整显示
 local function GetDisplayUnitName(unit)
-    if ItemInfoOverlay.IsForever then
+    if Module.USE_FULL_UNIT_NAME then
         return GetUnitName(unit, true) or UnitName(unit)
     end
 
@@ -42,70 +42,26 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d",
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
--- 属性统计的显示口径: 每个版本一套行定义, 值从 totalStats(采集自鼠标提示) 里取
--- key       采集键 (Utils 的 COLLECT_KEYS 里必须有它, 否则读到的恒为 0)
--- primary   true 表示动态取 primaryStat (正式服单主属性)
--- color     数值颜色
--- optional  true 表示数值为 0 时整行省略
--- pct       百分比列的格式 (仅 mainline 用; 无限没有装等换算曲线, 整列隐藏)
--- pctColor  百分比颜色, 达到递减阈值时改为黄色
-local STAT_PERCENT_FORMAT = {
-    default = function(bonus)
-        return format("%.1f%%", bonus)
-    end,
-    -- 精通按专精系数显示
-    mastery = function(bonus, ctx)
-        if ctx.masteryCoefficient then
-            return format("%.1f%% (x%.2f)", bonus, ctx.masteryCoefficient)
-        end
-        return format("%.1f%%", bonus)
-    end,
-    -- 全能分成增伤/减伤两半
-    versatility = function(bonus)
-        return format("%.1f%%|cff7f7f7f/|r%.1f%%", bonus, bonus / 2)
-    end,
-}
+-- 属性统计的显示口径: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
+-- percentColumn  是否需要百分比列
+-- rows           行定义, 字段:
+--   key      采集键 (Utils 的 COLLECT_KEYS 里必须有它, 否则读到的恒为 0)
+--   primary  true 表示动态取 primaryStat (正式服单主属性)
+--   color    数值颜色
+--   optional true 表示数值为 0 时整行省略
+--   pctFormat 百分比格式化函数 (bonus, ctx); 无限没有装等换算曲线, 不提供
+--   pctColor  百分比颜色, 达到递减阈值时改为黄色
+Module.STAT_DEF = { percentColumn = false, rows = {} }
 
-local STAT_ROW_DEFS = {
-    mainline = {
-        percentColumn = true,
-        rows = {
-            { primary = true, color = "ffffffff", fallback = L["equipmentSummary.mainStat"] },
-            { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
-            { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", pct = "default" },
-            { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", pct = "default" },
-            { key = "ITEM_MOD_MASTERY_RATING_SHORT", color = "ff00ff00", pct = "mastery" },
-            { key = "ITEM_MOD_VERSATILITY", color = "ff00ff00", pct = "versatility" },
-            { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
-            { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
-            { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true, pct = "default", pctColor = "ff007fff" },
-        },
-    },
-    -- 无限: 力/敏/智各司其职, 不合成"主属性"一行; 无精通/全能/装等百分比换算
-    forever = {
-        percentColumn = false,
-        rows = {
-            { key = "ITEM_MOD_STRENGTH_SHORT", color = "ffffffff", optional = true },
-            { key = "ITEM_MOD_AGILITY_SHORT", color = "ffffffff", optional = true },
-            { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
-            { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
-            { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
-            { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_EXPERTISE_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_RESILIENCE_RATING_SHORT", color = "ff00ff00", optional = true },
-            { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true },
-            { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true },
-            { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true },
-        },
-    },
-}
+-- 正式服独有的能力, 由 Mainline/EquipmentSummary.lua 打开
+Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
+Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
+Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
 
-local function GetStatRowDef()
-    return ItemInfoOverlay.IsForever and STAT_ROW_DEFS.forever or STAT_ROW_DEFS.mainline
-end
+-- 无限独有的行为, 由 Forever/EquipmentSummary.lua 打开
+Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, 需要完整显示
+Module.ANCHOR_TO_SIDE_TABS = false         -- 面板右侧有竖排标签栏, 需要避开
+Module.REFRESH_ON_INSPECT_READY = false    -- 观察对象的专精数据晚于装备到达, 需要收到 INSPECT_READY 后重算
 
 -- 三列(标签/数值/百分比)必须逐行同步生成: 三个 FontString 是底部对齐的,
 -- 行数一致才能对得上, 所以没有百分比的行走空行
@@ -124,11 +80,11 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
 
                 local percentText = ""
-                if row.pct and def.percentColumn then
+                if row.pctFormat and def.percentColumn then
                     local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
                     if bonus then
                         local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
-                        percentText = format(" |c%s%s|r", color, STAT_PERCENT_FORMAT[row.pct](bonus, ctx))
+                        percentText = format(" |c%s%s|r", color, row.pctFormat(bonus, ctx))
                     end
                 end
                 percents[#percents + 1] = percentText
@@ -234,12 +190,11 @@ local EQUIPMENT_SLOTS = {
     {slotId = 17, name = SECONDARYHANDSLOT}
 }
 
--- 经典系客户端(如无限)有远程/圣物栏位(18号), 名称按职业区分
+-- 装备栏位列表: 版本差异 (如无限多出来的远程/圣物栏位) 由补充文件往里追加
+Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
+
+-- 远程/圣物栏位(18号), 经典系客户端才有, 由 Forever 的补充文件登记
 local RANGED_SLOT_ID = 18
-local HAS_RANGED_SLOT = not ItemInfoOverlay.IsMainlineClient and GetInventorySlotInfo("RANGEDSLOT") ~= nil
-if HAS_RANGED_SLOT then
-    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = RANGED_SLOT_ID, name = RANGEDSLOT, ranged = true }
-end
 
 -- 使用圣物(圣契/图腾/神像)的职业由客户端判断
 local function GetRangedSlotName(unit)
@@ -407,7 +362,7 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
     self.ItemLevel:SetWidth(itemLevelWidth + 8)
 
-    if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+    if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
         if itemUpgradeWidth == 0 then
             local temp = self.ItemUpgrade:GetText()
             if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_REMOVE_BRACKETS) then
@@ -470,7 +425,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
 
         self.ItemLevel:SetText(itemLevel)
 
-        if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+        if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
             local itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
             if itemUpgradeInfo and itemUpgradeInfo.trackString then
                 self.ItemLink:SetWidth(itemLinkWidth)
@@ -672,7 +627,7 @@ function IIOEquipmentSummaryFrameMixin:UpdateAppearance()
             + (Module:GetConfig(CONFIG_STAT_ICON) and (Module:GetConfig(CONFIG_FONT_SIZE) * 4 + 3) or 0)    -- 属性图标宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) or Module:GetConfig(CONFIG_STAT_ICON)) and 8 or 0)       -- 槽位名称/属性图标与物品等级间距
             + itemLevelWidth + 8 + itemLinkWidth                                                            -- 物品等级和物品名称宽度
-            + (ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
+            + (Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
             + 12                                                                                            -- 右侧边距
 
     self:SetWidth(width)
@@ -855,10 +810,10 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     end
                 end
 
-                if ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
+                if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
                     -- 使用PvP物品等级
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-                elseif ItemInfoOverlay.IsMainlineClient and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
+                elseif Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
                     -- 随PvP状态动态调整
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
                 else
@@ -940,10 +895,10 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         self.InfoText:SetText(text)
 
         if Module:GetConfig(CONFIG_ITEM_STATS) then
-            local def = GetStatRowDef()
+            local def = Module.STAT_DEF
             local ctx = {
                 level = level,
-                masteryCoefficient = (ItemInfoOverlay.IsMainlineClient and self.unit == "player" and select(2, GetMasteryEffect())) or nil,
+                masteryCoefficient = (Module.HAS_MASTERY_COEFFICIENT and self.unit == "player" and select(2, GetMasteryEffect())) or nil,
             }
             local text1, text2, text3 = BuildStatTexts(def, totalStats, primaryStat, ctx)
 
@@ -1053,7 +1008,7 @@ local function UpdateSummaryPoints()
     end
 
     local anchorFrame, anchorPoint = characterRelative, "TOPRIGHT"
-    if ItemInfoOverlay.IsForever and not CCS_TOAST then
+    if Module.ANCHOR_TO_SIDE_TABS and not CCS_TOAST then
         local tabs = GetSideTabs(characterRelative)
         if tabs then
             anchorFrame, anchorPoint = tabs, "TOPRIGHT"
@@ -1080,7 +1035,7 @@ local function UpdateSummaryPoints()
             IIOEquipmentSummaryInspectFrame:SetParent(InspectFrame)
 
             -- 观察面板同样有竖排标签栏, 锚在面板右上角会被挡住
-            local inspectTabs = ItemInfoOverlay.IsForever and GetSideTabs(InspectFrame)
+            local inspectTabs = Module.ANCHOR_TO_SIDE_TABS and GetSideTabs(InspectFrame)
             if inspectTabs then
                 IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", inspectTabs, "TOPRIGHT", 2, 0)
             else
@@ -1207,7 +1162,7 @@ Module:RegisterEvent("TRAIT_CONFIG_UPDATED")
 
 -- 观察对象的天赋数据到达: 重算装备总览(专精靠天赋点数, 数据晚于装备到达)
 function Module:INSPECT_READY(guid)
-    local frame = ItemInfoOverlay.IsForever and IIOEquipmentSummaryInspectFrame
+    local frame = Module.REFRESH_ON_INSPECT_READY and IIOEquipmentSummaryInspectFrame
     if frame and frame:IsShown() and frame.unit and UnitGUID(frame.unit) == guid then
         frame:Refresh()
     end
