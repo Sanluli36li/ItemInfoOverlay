@@ -5,7 +5,7 @@
     <Frame name="IIOEquipmentSummaryEntryStatIconTemplate" virtual="true">
         <Layers>
             <Layer level="ARTWORK">
-                <Texture parentKey="Icon" file="Interface\AddOns\ItemInfoOverlay\Media\icon\stats_Armory\crit.png" alphaMode="BLEND">
+                <Texture parentKey="Icon" alphaMode="BLEND">
                     <Anchors>
                         <Anchor point="LEFT" relativeKey="$parent" relativePoint="LEFT" x="0"/>
                         <Anchor point="RIGHT" relativeKey="$parent" relativePoint="RIGHT" x="0"/>
@@ -37,7 +37,7 @@
             <Layer level="ARTWORK">
                 <FontString parentKey="ItemLevel" inherits="GameTooltipText">
                     <Anchors>
-                        <Anchor point="LEFT" relativeKey="$parent.VersatilityIcon" relativePoint="RIGHT" x="2"/>
+                        <Anchor point="LEFT" relativeKey="$parent.StatIcon4" relativePoint="RIGHT" x="2"/>
                     </Anchors>
                 </FontString>
                 <FontString parentKey="ItemLink" inherits="GameTooltipText" wordwrap="false" nonspacewrap="false">
@@ -71,24 +71,24 @@
                     <Anchor point="LEFT"/>
                 </Anchors>
             </Frame>
-            <Frame parentKey="CritIcon" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
+            <Frame parentKey="StatIcon1" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
                 <Anchors>
                     <Anchor point="LEFT" relativeKey="$parent" relativePoint="RIGHT" x="1" y="-1"/>
                 </Anchors>
             </Frame>
-            <Frame parentKey="HasteIcon" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
+            <Frame parentKey="StatIcon2" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
                 <Anchors>
-                    <Anchor point="LEFT" relativeKey="$parent.CritIcon" relativePoint="RIGHT" x="1"/>
+                    <Anchor point="LEFT" relativeKey="$parent.StatIcon1" relativePoint="RIGHT" x="1"/>
                 </Anchors>
             </Frame>
-            <Frame parentKey="MasteryIcon" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
+            <Frame parentKey="StatIcon3" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
                 <Anchors>
-                    <Anchor point="LEFT" relativeKey="$parent.HasteIcon" relativePoint="RIGHT" x="1"/>
+                    <Anchor point="LEFT" relativeKey="$parent.StatIcon2" relativePoint="RIGHT" x="1"/>
                 </Anchors>
             </Frame>
-            <Frame parentKey="VersatilityIcon" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
+            <Frame parentKey="StatIcon4" inherits="IIOEquipmentSummaryEntryStatIconTemplate">
                 <Anchors>
-                    <Anchor point="LEFT" relativeKey="$parent.MasteryIcon" relativePoint="RIGHT" x="1"/>
+                    <Anchor point="LEFT" relativeKey="$parent.StatIcon3" relativePoint="RIGHT" x="1"/>
                 </Anchors>
             </Frame>
         </Frames>

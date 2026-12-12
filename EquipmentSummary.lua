@@ -53,6 +53,16 @@ local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+
 --   pctColor  百分比颜色, 达到递减阈值时改为黄色
 Module.STAT_DEF = { percentColumn = false, rows = {} }
 
+-- 属性图标每一格支持多个属性: 每项是一个属性键数组, 按顺序取第一个有值的显示
+-- 数组下标对应 StatIcon1..4, 由版本文件覆盖; 写成单个字符串表示这一格只认这个属性
+-- 正式服的四项各只有一个属性, 无限服可以把多属性塞进同一格来压缩宽度
+Module.STAT_ICON_DEFS = {
+    { "ITEM_MOD_CRIT_RATING_SHORT" },
+    { "ITEM_MOD_HASTE_RATING_SHORT" },
+    { "ITEM_MOD_MASTERY_RATING_SHORT" },
+    { "ITEM_MOD_VERSATILITY" },
+}
+
 -- 正式服独有的能力, 由 Mainline/EquipmentSummary.lua 打开
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
@@ -102,38 +112,163 @@ local ITEM_UPGRADE_WIDTH_TEXT = {
     [3] = "6/6",
 }
 
+-- 属性图标样式: 每个样式是一张 属性键 -> 图标外观 的映射表
+-- 哪一格显示哪个属性由 Module.STAT_ICON_DEFS 决定, 样式表只管"这个属性长什么样"
+-- 字段: type = "texture" (用 texture) / "text" (用 text), r/g/b 染色, border 是否画边框
 local STAT_ICONS_STYLE = {
     ["Armory"] = {
-        { type = "texture", r = 224/255, g =  28/255, b =  28/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\crit.png", border = true },
-        { type = "texture", r =  14/255, g = 213/255, b = 155/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\haste.png", border = true },
-        { type = "texture", r = 146/255, g =  86/255, b = 255/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\mastery.png", border = true },
-        { type = "texture", r = 191/255, g = 191/255, b = 191/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\versatility.png", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "texture", r = 224/255, g =  28/255, b =  28/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\crit.png", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "texture", r =  14/255, g = 213/255, b = 155/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\haste.png", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "texture", r = 146/255, g =  86/255, b = 255/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\mastery.png", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "texture", r = 191/255, g = 191/255, b = 191/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\versatility.png", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "攻", style = "", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "法", style = "", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "防", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "力", style = "", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "敏", style = "", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "智", style = "", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "命", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "回", style = "", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "躲", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "招", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "破", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "精", style = "", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "格", style = "", border = true },
     },
     ["GearStatSummary"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "", border = true },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "", border = true },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "", border = true },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "攻", style = "", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "法", style = "", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "防", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "力", style = "", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "敏", style = "", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "智", style = "", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "命", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "回", style = "", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "躲", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "招", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "破", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "精", style = "", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "格", style = "", border = true },
     },
     ["GearStatSummaryNoBorder"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "OUTLINE", border = false },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "OUTLINE", border = false },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "OUTLINE", border = false }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "攻", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "法", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "防", style = "OUTLINE", border = false },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "力", style = "OUTLINE", border = false },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "敏", style = "OUTLINE", border = false },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "智", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "命", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "回", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "躲", style = "OUTLINE", border = false },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "招", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "破", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "格", style = "OUTLINE", border = false },
     },
     ["GearStatSummaryEn"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "", border = true },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "", border = true },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "", border = true },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "AP", style = "", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "SP", style = "", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "Def", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "S", style = "", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "A", style = "", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "I", style = "", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "Hit", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "Mp", style = "", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "D", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "P", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "ArP", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "Sp", style = "", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "B", style = "", border = true },
     },
     ["GearStatSummaryEnNoBorder"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "OUTLINE", border = false },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "OUTLINE", border = false },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "OUTLINE", border = false },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "OUTLINE", border = false }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "OUTLINE", border = false },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "AP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "SP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "Def", style = "OUTLINE", border = false },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "S", style = "OUTLINE", border = false },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "A", style = "OUTLINE", border = false },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "I", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "Hit", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "Mp", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "D", style = "OUTLINE", border = false },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "P", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "ArP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "Sp", style = "OUTLINE", border = false },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "B", style = "OUTLINE", border = false },
     },
 }
+
+-- 属性图标一共几格 (XML 里固定 4 个, 版本文件通过 Module.STAT_ICON_DEFS 决定每格的含义)
+local MAX_STAT_ICONS = 4
+
+-- 实际占位的格数: 版本可以只定义 2~3 项, 没用到的格子不参与排版
+local function GetStatIconCount()
+    return math.min(#Module.STAT_ICON_DEFS, MAX_STAT_ICONS)
+end
+
+-- 第 i 格能显示的属性, 按优先级排好; 允许版本直接写字符串
+local function GetStatIconKeys(i)
+    local def = Module.STAT_ICON_DEFS[i]
+    if type(def) == "string" then
+        return { def }
+    end
+    return def
+end
+
+-- 某个属性在当前样式下的外观; 样式里没有这个属性时返回 nil (该格留空)
+local function GetStatIconInfo(key)
+    local iconStyle = key and STAT_ICONS_STYLE[Module:GetConfig(CONFIG_STAT_ICON_STYLE)]
+    return iconStyle and iconStyle[key]
+end
+
+-- 按样式表里的外观描述刷新一格属性图标; info 为空表示这一格没有对应属性
+local function ApplyStatIconAppearance(iconFrame, info)
+    local fontSize = Module:GetConfig(CONFIG_FONT_SIZE)
+    iconFrame:SetSize(fontSize, fontSize)
+
+    if not info then
+        iconFrame.Icon:Hide()
+        iconFrame.Text:Hide()
+        iconFrame.Backdrop:Hide()
+        return
+    end
+
+    iconFrame.Backdrop:SetVertexColor(info.r, info.g, info.b, 1)
+    if info.border then
+        iconFrame.Backdrop:Show()
+        iconFrame.Text:SetPoint("CENTER", iconFrame, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
+    else
+        iconFrame.Backdrop:Hide()
+        iconFrame.Text:SetPoint("CENTER", iconFrame, "CENTER", 0, 0)
+    end
+
+    if info.type == "texture" then
+        iconFrame.Icon:SetTexture(info.texture)
+        iconFrame.Icon:Show()
+        iconFrame.Text:Hide()
+    else
+        iconFrame.Icon:Hide()
+        iconFrame.Text:SetFont(Module:GetConfig(CONFIG_FONT), fontSize - 1, info.style)
+        iconFrame.Text:SetText(info.text)
+        iconFrame.Text:SetTextColor(info.r, info.g, info.b)
+        iconFrame.Text:Show()
+    end
+end
 
 local STYLE = {
     ["Blizzard"] = {
@@ -246,106 +381,28 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     self.ItemLink:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE), style)
     self.ItemUpgrade:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE), style)
 
-    local iconStyle = STAT_ICONS_STYLE[Module:GetConfig(CONFIG_STAT_ICON_STYLE)]
-
-    self.CritIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.CritIcon.Backdrop:SetVertexColor(iconStyle[1].r, iconStyle[1].g, iconStyle[1].b, 1)
-    if iconStyle[1].border then
-        self.CritIcon.Backdrop:Show()
-        self.CritIcon.Text:SetPoint("CENTER", self.CritIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.CritIcon.Backdrop:Hide()
-        self.CritIcon.Text:SetPoint("CENTER", self.CritIcon, "CENTER", 0, 0)
+    -- 每格按"当前实际显示的属性"取外观; 还没有匹配结果时用该格的第一个候选属性
+    for i = 1, MAX_STAT_ICONS do
+        local iconFrame = self["StatIcon"..i]
+        local key = iconFrame.activeKey or (GetStatIconKeys(i) or {})[1]
+        ApplyStatIconAppearance(iconFrame, GetStatIconInfo(key))
     end
-    if iconStyle[1].type == "texture" then
-        self.CritIcon.Icon:SetTexture(iconStyle[1].texture)
-        self.CritIcon.Icon:Show()
-        self.CritIcon.Text:Hide()
-    elseif iconStyle[1].type == "text" then
-        self.CritIcon.Icon:Hide()
-        self.CritIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[1].style)
-        self.CritIcon.Text:SetText(iconStyle[1].text)
-        self.CritIcon.Text:SetTextColor(iconStyle[1].r, iconStyle[1].g, iconStyle[1].b)
-        self.CritIcon.Text:Show()
-    end
-
-    self.HasteIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.HasteIcon.Backdrop:SetVertexColor(iconStyle[2].r, iconStyle[2].g, iconStyle[2].b, 1)
-    if iconStyle[2].border then
-        self.HasteIcon.Backdrop:Show()
-        self.HasteIcon.Text:SetPoint("CENTER", self.HasteIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.HasteIcon.Backdrop:Hide()
-        self.HasteIcon.Text:SetPoint("CENTER", self.HasteIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[2].type == "texture" then
-        self.HasteIcon.Icon:SetTexture(iconStyle[2].texture)
-        self.HasteIcon.Icon:Show()
-        self.HasteIcon.Text:Hide()
-    elseif iconStyle[2].type == "text" then
-        self.HasteIcon.Icon:Hide()
-        self.HasteIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[2].style)
-        self.HasteIcon.Text:SetText(iconStyle[2].text)
-        self.HasteIcon.Text:SetTextColor(iconStyle[2].r, iconStyle[2].g, iconStyle[2].b)
-        self.HasteIcon.Text:Show()
-    end
-
-    self.MasteryIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.MasteryIcon.Backdrop:SetVertexColor(iconStyle[3].r, iconStyle[3].g, iconStyle[3].b, 1)
-    if iconStyle[3].border then
-        self.MasteryIcon.Backdrop:Show()
-        self.MasteryIcon.Text:SetPoint("CENTER", self.MasteryIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.MasteryIcon.Backdrop:Hide()
-        self.MasteryIcon.Text:SetPoint("CENTER", self.MasteryIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[3].type == "texture" then
-        self.MasteryIcon.Icon:SetTexture(iconStyle[3].texture)
-        self.MasteryIcon.Icon:Show()
-        self.MasteryIcon.Text:Hide()
-    elseif iconStyle[3].type == "text" then
-        self.MasteryIcon.Icon:Hide()
-        self.MasteryIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[3].style)
-        self.MasteryIcon.Text:SetText(iconStyle[3].text)
-        self.MasteryIcon.Text:SetTextColor(iconStyle[3].r, iconStyle[3].g, iconStyle[3].b)
-        self.MasteryIcon.Text:Show()
-    end
-
-    self.VersatilityIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.VersatilityIcon.Backdrop:SetVertexColor(iconStyle[4].r, iconStyle[4].g, iconStyle[4].b, 1)
-    if iconStyle[4].border then
-        self.VersatilityIcon.Backdrop:Show()
-        self.VersatilityIcon.Text:SetPoint("CENTER", self.VersatilityIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.VersatilityIcon.Backdrop:Hide()
-        self.VersatilityIcon.Text:SetPoint("CENTER", self.VersatilityIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[4].type == "texture" then
-        self.VersatilityIcon.Icon:SetTexture(iconStyle[4].texture)
-        self.VersatilityIcon.Icon:Show()
-        self.VersatilityIcon.Text:Hide()
-    elseif iconStyle[4].type == "text" then
-        self.VersatilityIcon.Icon:Hide()
-        self.VersatilityIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[4].style)
-        self.VersatilityIcon.Text:SetText(iconStyle[4].text)
-        self.VersatilityIcon.Text:SetTextColor(iconStyle[4].r, iconStyle[4].g, iconStyle[4].b)
-        self.VersatilityIcon.Text:Show()
-    end
-
     self:SetHeight(Module:GetConfig(CONFIG_FONT_SIZE))
 
     if Module:GetConfig(CONFIG_SLOT_NAME) then
-        self.CritIcon:SetPoint("LEFT", self.SlotName, "RIGHT", 2, 0)
+        self.StatIcon1:SetPoint("LEFT", self.SlotName, "RIGHT", 2, 0)
 
         self.SlotName:SetSize(Module:GetConfig(CONFIG_FONT_SIZE) * 3, Module:GetConfig(CONFIG_FONT_SIZE))
         self.SlotName:Show()
     else
-        self.CritIcon:SetPoint("LEFT", self)
+        self.StatIcon1:SetPoint("LEFT", self)
         self.SlotName:Hide()
     end
 
     if Module:GetConfig(CONFIG_STAT_ICON) then
-        self.ItemLevel:SetPoint("LEFT", self.VersatilityIcon, "RIGHT", 8, 0)
+        -- 物品等级接在最后一个"有效的"属性图标后面
+        local lastIcon = math.max(GetStatIconCount(), 1)
+        self.ItemLevel:SetPoint("LEFT", self["StatIcon"..lastIcon], "RIGHT", 8, 0)
     elseif Module:GetConfig(CONFIG_SLOT_NAME) then
         self.ItemLevel:SetPoint("LEFT", self.SlotName, "RIGHT", 8, 0)
         self:ToggleStats()
@@ -413,13 +470,8 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
 
         -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
         local stats = C_Item.GetItemStats(itemLink)
-        if Module:GetConfig(CONFIG_STAT_ICON) and stats then
-            self:ToggleStats(
-                stats.ITEM_MOD_CRIT_RATING_SHORT and stats.ITEM_MOD_CRIT_RATING_SHORT > 0,
-                stats.ITEM_MOD_HASTE_RATING_SHORT and stats.ITEM_MOD_HASTE_RATING_SHORT > 0,
-                stats.ITEM_MOD_MASTERY_RATING_SHORT and stats.ITEM_MOD_MASTERY_RATING_SHORT > 0,
-                stats.ITEM_MOD_VERSATILITY and stats.ITEM_MOD_VERSATILITY > 0
-            )
+        if Module:GetConfig(CONFIG_STAT_ICON) then
+            self:ToggleStats(stats)
         else
             self:ToggleStats()
         end
@@ -483,29 +535,30 @@ function IIOEquipmentSummaryEntryMixin:Clear()
 end
 
 
-function IIOEquipmentSummaryEntryMixin:ToggleStats(crit, haste, mastery, versatility)
-    if crit then
-        self.CritIcon:Show()
-    else
-        self.CritIcon:Hide()
-    end
+-- stats 为 C_Item.GetItemStats 的结果 (键为属性名, 值为数值); 传 nil 表示清空
+function IIOEquipmentSummaryEntryMixin:ToggleStats(stats)
+    for i = 1, MAX_STAT_ICONS do
+        local iconFrame = self["StatIcon"..i]
+        local key
 
-    if haste then
-        self.HasteIcon:Show()
-    else
-        self.HasteIcon:Hide()
-    end
+        -- 一格可能有多个属性, 按定义顺序取第一个有值的
+        for _, candidate in ipairs(GetStatIconKeys(i) or {}) do
+            local value = stats and stats[candidate]
+            if value and value > 0 then
+                key = candidate
+                break
+            end
+        end
 
-    if mastery then
-        self.MasteryIcon:Show()
-    else
-        self.MasteryIcon:Hide()
-    end
+        -- 记住这一格当前显示的是什么, 样式/字号变化时按它重画
+        iconFrame.activeKey = key
+        ApplyStatIconAppearance(iconFrame, GetStatIconInfo(key))
 
-    if versatility then
-        self.VersatilityIcon:Show()
-    else
-        self.VersatilityIcon:Hide()
+        if key then
+            iconFrame:Show()
+        else
+            iconFrame:Hide()
+        end
     end
 end
 
@@ -638,10 +691,13 @@ function IIOEquipmentSummaryFrameMixin:UpdateAppearance()
 
     self:SetBackdropColor(0, 0, 0, Module:GetConfig(CONFIG_BACKDROP_ALPHA) * 0.01)
 
+    local statIconCount = GetStatIconCount()
+    local statIconWidth = Module:GetConfig(CONFIG_FONT_SIZE) * statIconCount + math.max(statIconCount - 1, 0)
+
     local width = 12                                                                                        -- 左侧边距
             + (Module:GetConfig(CONFIG_SLOT_NAME) and (Module:GetConfig(CONFIG_FONT_SIZE) * 3) or 0)        -- 槽位名称宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) and Module:GetConfig(CONFIG_STAT_ICON)) and 2 or 0)      -- 槽位名称与属性图标间距
-            + (Module:GetConfig(CONFIG_STAT_ICON) and (Module:GetConfig(CONFIG_FONT_SIZE) * 4 + 3) or 0)    -- 属性图标宽度
+            + (Module:GetConfig(CONFIG_STAT_ICON) and statIconWidth or 0)                                   -- 属性图标宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) or Module:GetConfig(CONFIG_STAT_ICON)) and 8 or 0)       -- 槽位名称/属性图标与物品等级间距
             + itemLevelWidth + 8 + itemLinkWidth                                                            -- 物品等级和物品名称宽度
             + (Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
