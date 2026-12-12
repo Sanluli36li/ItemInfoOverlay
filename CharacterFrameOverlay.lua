@@ -55,6 +55,13 @@ local EQUIPMENT_SLOTS = {
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
 
+-- 无限: 角色面板底部是 主手 / 副手 / 圣物(远程) 三个栏位.
+-- 主手沿用右侧; 圣物(远程)接过原本副手的左侧位置; 副手的装等与附魔改到图标下方居中显示.
+if ItemInfoOverlay.IsForever then
+    EQUIPMENT_SLOTS[18] = {id = 18, side = "LEFT", name = "Ranged", offsetY = -8}
+    EQUIPMENT_SLOTS[17].below = true
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -89,13 +96,14 @@ IIOCharacterFrameItemInfoOverlayMixin = {}
 function IIOCharacterFrameItemInfoOverlayMixin:SetSide(isLeft)
     self.side = isLeft and "LEFT" or "RIGHT"
 
-    -- 附魔星级
+    -- 附魔星级: 堆叠在图标下方时统一贴在附魔文本右侧
+    local qualityLeft = isLeft and not self.below
     self.EnchantQuality:ClearAllPoints()
     self.EnchantQuality:SetPoint(
-        isLeft and "LEFT" or "RIGHT",
+        qualityLeft and "LEFT" or "RIGHT",
         self.Enchant,
-        isLeft and "RIGHT" or "LEFT",
-        isLeft and -4 or 4,
+        qualityLeft and "RIGHT" or "LEFT",
+        qualityLeft and -4 or 4,
         0
     )
 
@@ -122,7 +130,20 @@ end
 function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     -- 物品等级字体
     self.ItemLevel:SetFont(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+    if self.below then
+        -- 内容显示在图标下方时, 装等锁定为"锚定到物品图标", 未指定锚点则用 TOP
+        local point = POINTS[Module:GetConfig(CONFIG_ITEM_LEVEL_POINT)] or "TOP"
+        self.ItemLevel:SetJustifyH("CENTER")
+        self.ItemLevel:SetWidth(0)
+        self.ItemLevel:ClearAllPoints()
+        self.ItemLevel:SetPoint(
+            point,
+            self,
+            point,
+            Module:GetConfig("itemLevel.offsetX"),
+            Module:GetConfig("itemLevel.offsetY")
+        )
+    elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
         -- 默认位置
         self.ItemLevel:SetJustifyH(self.side == "LEFT" and "LEFT" or "RIGHT")
         self.ItemLevel:SetWidth(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) * 3)
@@ -186,13 +207,18 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     -- 附魔
     self.Enchant:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
     self.Enchant:ClearAllPoints()
-    self.Enchant:SetPoint(
-        self.side == "LEFT" and "LEFT" or "RIGHT",
-        self,
-        self.side == "LEFT" and "RIGHT" or "LEFT",
-        (self.side == "LEFT" and 1 or -1) * (8 + Module:GetConfig("enchant.offsetX")),
-        0
-    )
+    if self.below then
+        -- 附魔等内容仍然显示在图标下方
+        self.Enchant:SetPoint("TOP", self, "BOTTOM", 0, -2)
+    else
+        self.Enchant:SetPoint(
+            self.side == "LEFT" and "LEFT" or "RIGHT",
+            self,
+            self.side == "LEFT" and "RIGHT" or "LEFT",
+            (self.side == "LEFT" and 1 or -1) * (8 + Module:GetConfig("enchant.offsetX")),
+            0
+        )
+    end
     self.EnchantQuality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
 
     -- 宝石 (无限没有插槽)
@@ -229,13 +255,18 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     -- 耐久度
     self.Durability:SetFont(Module:GetConfig(CONFIG_DURABILITY_FONT), Module:GetConfig(CONFIG_DURABILITY_FONT_SIZE), "OUTLINE")
     self.Durability:ClearAllPoints()
-    self.Durability:SetPoint(
-        POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
-        self,
-        POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
-        (self.side == "LEFT" and 1 or -1) * Module:GetConfig("durability.offsetX"),
-        Module:GetConfig("durability.offsetY")
-    )
+    if self.below then
+        -- 位置在 UpdateLines 里按"附魔是否存在"决定, 这里只定对齐方式
+        self.Durability:SetJustifyH("CENTER")
+    else
+        self.Durability:SetPoint(
+            POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
+            self,
+            POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
+            (self.side == "LEFT" and 1 or -1) * Module:GetConfig("durability.offsetX"),
+            Module:GetConfig("durability.offsetY")
+        )
+    end
     self.Durability:SetShown(Module:GetConfig(CONFIG_DURABILITY))
 
     self:Refresh()
@@ -254,6 +285,24 @@ end
 function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
     local firstLine = GetFirstLineRegion(self)
     local hasEnchant = self.Enchant:IsShown()
+
+    if self.below then
+        -- 装等锁在图标上, 图标下方只剩附魔(和耐久度), 竖向堆叠, 不参与左右移动
+        if hasEnchant then
+            self.Enchant:ClearAllPoints()
+            self.Enchant:SetPoint("TOP", self, "BOTTOM", 0, -2)
+        end
+
+        if self.Durability:IsShown() then
+            self.Durability:ClearAllPoints()
+            if hasEnchant then
+                self.Durability:SetPoint("TOP", self.Enchant, "BOTTOM", 0, -1)
+            else
+                self.Durability:SetPoint("TOP", self, "BOTTOM", 0, -2)
+            end
+        end
+        return
+    end
 
     local point, relativeTo, relativePoint, offsetX, offsetY
 
@@ -687,6 +736,10 @@ end
 --------------------
 
 function Module:CreateItemInfoOverlay(frame, slot)
+    if not frame then
+        return nil
+    end
+
     frame.ItemInfoOverlay = CreateFrame("Frame", nil, frame, "IIOCharacterFrameItemInfoOverlayTemplate")
 
     local overlay = frame.ItemInfoOverlay
@@ -697,7 +750,13 @@ function Module:CreateItemInfoOverlay(frame, slot)
         overlay.slot = slot
         overlay.side = EQUIPMENT_SLOTS[slot].side
         overlay.offsetY = EQUIPMENT_SLOTS[slot].offsetY
+        overlay.below = EQUIPMENT_SLOTS[slot].below
         overlay:SetAllPoints(frame)
+        if overlay.below then
+            -- 图标下方的内容会伸到面板边框范围内, 面板边缘的装饰层级比栏位按钮高,
+            -- 这里抬高一层, 避免文字被边框压住 (若某些客户端仍被遮, 调大这个偏移)
+            overlay:SetFrameLevel(frame:GetFrameLevel() + 6)
+        end
 
         overlay:SetSide(EQUIPMENT_SLOTS[slot].side == "LEFT")
         overlay:UpdateAppearance()
@@ -733,13 +792,17 @@ end
 
 local function GetItemInfoOverlayFromSlotID(slotID, isInspect)
     if slotID and EQUIPMENT_SLOTS[slotID] then
+        local button
         if isInspect then
             if InspectFrame then
-                return _G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX].ItemInfoOverlay
+                button = _G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX]
             end
         else
-            return _G[CHARACTER_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX].ItemInfoOverlay
+            button = _G[CHARACTER_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX]
         end
+
+        -- 部分客户端缺少某些栏位按钮(例如无限的观察界面没有远程栏)
+        return button and button.ItemInfoOverlay
     end
 end
 
@@ -753,20 +816,29 @@ end
 function Module:UpdateAllInspectSlot ()
     if InspectFrame and InspectFrame.unit then
         for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-            GetItemInfoOverlayFromSlotID(slotID, true):SetItemFromUnitInventory(InspectFrame.unit, slotID)
+            local overlay = GetItemInfoOverlayFromSlotID(slotID, true)
+            if overlay then
+                overlay:SetItemFromUnitInventory(InspectFrame.unit, slotID)
+            end
         end
     end
 end
 
 function Module:UpdateAllCharacterSlot()
     for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-        GetItemInfoOverlayFromSlotID(slotID):SetItemFromLocation(ItemLocation:CreateFromEquipmentSlot(slotID))
+        local overlay = GetItemInfoOverlayFromSlotID(slotID)
+        if overlay then
+            overlay:SetItemFromLocation(ItemLocation:CreateFromEquipmentSlot(slotID))
+        end
     end
 end
 
 function Module:UpdateAllCharacterSlotDurability()
     for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-        GetItemInfoOverlayFromSlotID(slotID):UpdateDurability()
+        local overlay = GetItemInfoOverlayFromSlotID(slotID)
+        if overlay then
+            overlay:UpdateDurability()
+        end
     end
 end
 
@@ -807,8 +879,10 @@ function Module:ADDON_LOADED(AddOnName)
         -- 观察界面载入
         for slotID, _ in pairs(EQUIPMENT_SLOTS) do
             local overlay = Module:CreateItemInfoOverlay(_G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX], slotID)
-            function overlay:GetUnit()
-                return InspectFrame.unit
+            if overlay then
+                function overlay:GetUnit()
+                    return InspectFrame.unit
+                end
             end
         end
 
