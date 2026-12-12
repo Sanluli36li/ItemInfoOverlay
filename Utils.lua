@@ -284,6 +284,46 @@ function Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
     end
 end
 
+-- 有几项属性的鼠标提示行格式与 ITEM_MOD_* 对不上 (例如法强), 只能从 C_Item.GetItemStats 取
+local API_STAT_KEYS = {
+    "ITEM_MOD_SPELL_POWER_SHORT",   -- 法术强度
+    "ITEM_MOD_ATTACK_POWER_SHORT",  -- 攻击强度
+}
+
+-- 用 API 补上鼠标提示里缺的这几项
+-- 提示里已经解析到的属性不再从 API 取, 避免同一个属性算两遍
+function Utils.SupplementStatsFromApi(stats, itemLink)
+    if not stats or not itemLink or not (C_Item and C_Item.GetItemStats) then
+        return stats
+    end
+
+    local missingKeys
+    for _, key in ipairs(API_STAT_KEYS) do
+        if _G[key] and stats[key] == nil then
+            missingKeys = missingKeys or {}
+            missingKeys[#missingKeys + 1] = key
+        end
+    end
+
+    if not missingKeys then
+        return stats
+    end
+
+    local apiStats = C_Item.GetItemStats(itemLink)
+    if not apiStats then
+        return stats
+    end
+
+    for _, key in ipairs(missingKeys) do
+        local value = apiStats[key]
+        if type(value) == "number" and value ~= 0 then
+            stats[key] = value
+        end
+    end
+
+    return stats
+end
+
 --------------------
 --- RGB转换
 --------------------

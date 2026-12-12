@@ -744,8 +744,9 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
                 -- 从鼠标提示中获取物品属性, 以获得正确的主属性及附魔、宝石提供的属性
-                -- C_Item.GetItemStats(link)
+                -- 提示里拿不到的法强/攻强再补一次 C_Item.GetItemStats
                 local stats, pstat = Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
+                Utils.SupplementStatsFromApi(stats, link)
 
                 if stats then
                     for stat, value in pairs(stats) do

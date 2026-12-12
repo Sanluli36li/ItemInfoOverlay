@@ -25,6 +25,9 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
         { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
+        -- 法强 / 攻强: 鼠标提示里解析不到, 由 Utils.SupplementStatsFromApi 用 GetItemStats 补
+        { key = "ITEM_MOD_SPELL_POWER_SHORT", color = "ffffffff", optional = true },
+        { key = "ITEM_MOD_ATTACK_POWER_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", optional = true },
