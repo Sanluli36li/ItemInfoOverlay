@@ -25,6 +25,7 @@ Libs\libs.xml
 
 Core.lua
 Utils.lua
+Mainline\Utils.lua
 
 Locales\locales.xml
 Settings.xml

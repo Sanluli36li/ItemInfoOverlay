@@ -25,6 +25,7 @@ Libs\libs.xml
 
 Core.lua
 Utils.lua
+Forever\Utils.lua
 
 Locales\locales.xml
 Settings.xml
@@ -35,4 +36,3 @@ EquipmentSummary.xml
 
 ChatLink.lua
 Tooltip.lua
-WeeklyRewards.lua

@@ -23,62 +23,9 @@ local DOUBLE_UNIQUENESS_DATABASE = {
     [251513] = {2, 512},    -- 神灵崇拜者的指环
 }
 
-local EQUIP_LOC_CAN_ENCHANT_BY_PROJECT_ID = {
-    retail = {
-        INVTYPE_HEAD = {120, 999},      -- 头部 (至暗之夜 120+)
-        INVTYPE_NECK = {0, 120},        -- 颈部
-        INVTYPE_SHOULDER = true,        -- 肩部 (至暗之夜 120+)
-        INVTYPE_CLOAK = {0, 170},       -- 背部
-        INVTYPE_CHEST = true,           -- 胸部
-        INVTYPE_ROBE = true,            -- 胸部 (长袍)
-        INVTYPE_WRIST = {0, 170},       -- 手腕
-        INVTYPE_HAND = {0, 120},        -- 手部
-        INVTYPE_WAIST = false,          -- 腰部
-        INVTYPE_LEGS = true,            -- 腿部
-        INVTYPE_FEET = true,            -- 脚部
-        INVTYPE_FINGER = true,          -- 手指
-        INVTYPE_WEAPON = true,          -- 武器
-        INVTYPE_RANGED = true,          -- 远程武器
-        INVTYPE_2HWEAPON = true,        -- 双手武器
-        INVTYPE_WEAPONMAINHAND = true,  -- 主手武器
-        INVTYPE_WEAPONOFFHAND = true,   -- 副手武器
-        INVTYPE_RANGEDRIGHT = true,     -- 远程武器
-        INVTYPE_SHIELD = {0, 120},      -- 盾牌
-        INVTYPE_HOLDABLE = {0, 120},    -- 副手
-    },
-    forever = {
-        INVTYPE_HEAD = true,            -- 头部
-        INVTYPE_NECK = true,            -- 颈部
-        INVTYPE_SHOULDER = false,       -- 肩部
-        INVTYPE_CLOAK = true,           -- 背部
-        INVTYPE_CHEST = true,           -- 胸部
-        INVTYPE_ROBE = true,            -- 胸部 (长袍)
-        INVTYPE_WRIST = true,           -- 手腕
-        INVTYPE_HAND = true,            -- 手部
-        INVTYPE_WAIST = false,          -- 腰部
-        INVTYPE_LEGS = true,            -- 腿部
-        INVTYPE_FEET = true,            -- 脚部
-        INVTYPE_FINGER = false,         -- 手指
-        INVTYPE_WEAPON = true,          -- 武器
-        INVTYPE_RANGED = true,          -- 远程武器
-        INVTYPE_2HWEAPON = true,        -- 双手武器
-        INVTYPE_WEAPONMAINHAND = true,  -- 主手武器
-        INVTYPE_WEAPONOFFHAND = true,   -- 副手武器
-        INVTYPE_RANGEDRIGHT = true,     -- 远程武器
-        INVTYPE_HOLDABLE = false,    -- 副手
-        INVTYPE_SHIELD = true,          -- 盾牌
-    }
-}
-
-local EQUIP_LOC_CAN_ENCHANT
-
-if ItemInfoOverlay.IsMainlineClient then
-    EQUIP_LOC_CAN_ENCHANT = EQUIP_LOC_CAN_ENCHANT_BY_PROJECT_ID.retail
-elseif ItemInfoOverlay.IsForever then
-    EQUIP_LOC_CAN_ENCHANT = EQUIP_LOC_CAN_ENCHANT_BY_PROJECT_ID.forever
-else
-    EQUIP_LOC_CAN_ENCHANT = {}
-end
+-- 可附魔的装备类型: 各版本在 Mainline/Utils.lua 与 Forever/Utils.lua 里填充
+-- 值为 true / false, 或 { 最低装等, 最高装等 }
+Utils.EquipLocCanEnchant = {}
 
 -- 添加插槽用的物品
 local SOCKET_SETTING_ITEMS = {
@@ -633,6 +580,7 @@ function Utils.ShouldDisplayItemLevel(itemEquipLoc)
 end
 
 function Utils.ItemCanEnchant(itemLevel, itemEquipLoc)
+    local EQUIP_LOC_CAN_ENCHANT = Utils.EquipLocCanEnchant
     if not itemLevel then
         return false
     end
