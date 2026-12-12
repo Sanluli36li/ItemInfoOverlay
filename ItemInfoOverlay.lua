@@ -166,7 +166,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
                     itemTypeText = itemSubType
                 else
                     -- 其他: 护甲类型和装备栏位
-                    if Utils.IsPerferedArmorType(classID, subclassID, itemEquipLoc) then
+                    if Utils.IsPreferredArmorType(classID, subclassID, itemEquipLoc) then
                         itemTypeText = _G[itemEquipLoc]
                     else
                         -- 非偏好护甲类型: 显示红色

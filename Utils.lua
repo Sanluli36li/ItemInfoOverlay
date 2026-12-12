@@ -72,7 +72,7 @@ end
 --- 框体
 --------------------
 
-local INVAILD_OVERLAY = {
+local INVALID_OVERLAY = {
     SetItemFromLocation = function() end,
     SetItemFromLink = function() end
 }
@@ -85,7 +85,7 @@ function Utils.GetItemInfoOverlay(frame, type)
         end
 
         frame.ItemInfoOverlay = false
-        return INVAILD_OVERLAY
+        return INVALID_OVERLAY
     elseif frame.ItemInfoOverlay then
         if type and not frame.ItemInfoOverlay.type then
             frame.ItemInfoOverlay.type = type
@@ -94,11 +94,11 @@ function Utils.GetItemInfoOverlay(frame, type)
         if frame.ItemInfoOverlay.type == type then
             return frame.ItemInfoOverlay
         else
-            return INVAILD_OVERLAY
+            return INVALID_OVERLAY
         end
 
     elseif type == nil and frame.ItemInfoOverlay == false then
-        return INVAILD_OVERLAY
+        return INVALID_OVERLAY
     else
         local overlay = ItemInfoOverlay:GetModule("itemInfoOverlay"):CreateItemInfoOverlay(frame)
         overlay.type = type
@@ -394,7 +394,7 @@ end
 -- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Mainline/Utils.lua
 -- 调用点需要判空, 或用 ItemInfoOverlay.HasItemSockets 判断
 
-local PERFERRED_ARMOR_TYPE_BY_CLASS = {
+local PREFERRED_ARMOR_TYPE_BY_CLASS = {
     WARRIOR = Enum.ItemArmorSubclass.Plate,
     PALADIN = Enum.ItemArmorSubclass.Plate,
     HUNTER = Enum.ItemArmorSubclass.Mail,
@@ -410,16 +410,16 @@ local PERFERRED_ARMOR_TYPE_BY_CLASS = {
     EVOKER = Enum.ItemArmorSubclass.Mail,
 }
 
-local PERFERRED_ARMOR_TYPE = PERFERRED_ARMOR_TYPE_BY_CLASS[select(2, UnitClass("player"))]
+local PREFERRED_ARMOR_TYPE = PREFERRED_ARMOR_TYPE_BY_CLASS[select(2, UnitClass("player"))]
 
-function Utils.IsPerferedArmorType(classID, subclassID, itemEquipLoc)
-    if PERFERRED_ARMOR_TYPE then
+function Utils.IsPreferredArmorType(classID, subclassID, itemEquipLoc)
+    if PREFERRED_ARMOR_TYPE then
         if classID == 4 and subclassID >= 1 and subclassID <= 4 then
             if itemEquipLoc == "INVTYPE_CLOAK" then
                 -- 披风总是布甲, 排除
                 return true
             else
-                return PERFERRED_ARMOR_TYPE == subclassID
+                return PREFERRED_ARMOR_TYPE == subclassID
             end
         else
             return true
