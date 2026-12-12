@@ -45,7 +45,7 @@ local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+
 -- 属性统计: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
 -- percentColumn  是否需要百分比列
 -- rows           行定义, 字段:
---   key      采集键 (Utils 的 COLLECT_KEYS 里必须有它, 否则读到的恒为 0)
+--   key      采集键, 与 C_Item.GetItemStats 返回的键名一致, 否则读到的恒为 0
 --   primary  true 表示动态取 primaryStat (正式服单主属性)
 --   color    数值颜色
 --   optional true 表示数值为 0 时整行省略
@@ -743,8 +743,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                 end
 
-                -- 物品属性: 装备自身取 C_Item.GetItemStats 的准确值, 附魔 / 宝石的增量来自鼠标提示
-                local stats, pstat = Utils.GetItemStats(link, tooltipInfo)
+                -- 物品属性: 全部取 C_Item.GetItemStats (提示里的数值描述两端都不统一, 不解析)
+                local stats, pstat = Utils.GetItemStats(link)
 
                 if stats then
                     for stat, value in pairs(stats) do

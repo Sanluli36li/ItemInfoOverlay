@@ -234,89 +234,31 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     end
 end
 
--- 从鼠标提示里解析哪些属性: 客户端没有对应 globalstring 的键直接跳过,
--- 否则下面拼正则时的 _G[stat] 会索引 nil
-local COLLECT_KEYS = {}
-for _, stat in ipairs({
-    "ITEM_MOD_STRENGTH_SHORT",          -- 力量
-    "ITEM_MOD_AGILITY_SHORT",           -- 敏捷
-    "ITEM_MOD_INTELLECT_SHORT",         -- 智力
-    "ITEM_MOD_STAMINA_SHORT",           -- 耐力
-    "ITEM_MOD_SPIRIT_SHORT",            -- 精神
-    "ITEM_MOD_CRIT_RATING_SHORT",       -- 爆击
-    "ITEM_MOD_HASTE_RATING_SHORT",      -- 急速
-    "ITEM_MOD_MASTERY_RATING_SHORT",    -- 精通
-    "ITEM_MOD_VERSATILITY",             -- 全能
-    "ITEM_MOD_HIT_RATING_SHORT",        -- 命中
-    "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", -- 护甲穿透
-    "ITEM_MOD_EXPERTISE_RATING_SHORT",  -- 精准
-    "ITEM_MOD_RESILIENCE_RATING_SHORT", -- 韧性
-    "ITEM_MOD_CR_SPEED_SHORT",          -- 加速
-    "ITEM_MOD_CR_LIFESTEAL_SHORT",      -- 吸血
-    "ITEM_MOD_CR_AVOIDANCE_SHORT",      -- 闪避
-    "ITEM_MOD_DEFENSE_SKILL_RATING",    -- 防御等级
-    "ITEM_MOD_DODGE_RATING",            -- 躲闪
-    "ITEM_MOD_PARRY_RATING",            -- 招架
-    "ITEM_MOD_MANA_REGENERATION",       -- 每5秒回蓝
-    "ITEM_MOD_FIRE_RESISTANCE",         -- 火焰抗性
-    "ITEM_MOD_FROST_RESISTANCE",        -- 冰霜抗性
-    "ITEM_MOD_SHADOW_RESISTANCE",       -- 暗影抗性
-    "ITEM_MOD_NATURE_RESISTANCE",       -- 自然抗性
-    "ITEM_MOD_ARCANE_RESISTANCE",       -- 奥术抗性
-}) do
-    if _G[stat] then
-        COLLECT_KEYS[#COLLECT_KEYS + 1] = stat
+-- 物品属性: 全部由 C_Item.GetItemStats 提供
+-- 不从鼠标提示里解析数值: 两端客户端的提示文案都不统一 (正式服的附魔只给名称不给数值,
+-- 经典旧世多为"装备: 提高XXX的效果最多XX点"这类描述), 逐行正则既拿不全也容易误判
+function Utils.GetItemStats(itemLink)
+    if not (C_Item and C_Item.GetItemStats and itemLink) then
+        return nil
     end
-end
 
-function Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
-    if tooltipInfo and tooltipInfo.lines then
-        local primaryStat
-        local stats = {}
-
-        for _, line in ipairs(tooltipInfo.lines) do
-            local lineText = line.leftText:gsub("[, ]", "")
-            for i, stat in ipairs(COLLECT_KEYS) do
-                local value = tonumber(lineText:match("%+([0-9]+)".._G[stat]:gsub(" ", "")))
-                local color = line.leftColor:GenerateHexColorNoAlpha()
-
-                if value and color ~= "808080" then
-                    if not primaryStat and line.type == Enum.TooltipDataLineType.None and (stat == "ITEM_MOD_STRENGTH_SHORT" or stat == "ITEM_MOD_AGILITY_SHORT" or stat == "ITEM_MOD_INTELLECT_SHORT") then
-                        primaryStat = stat
-                    end
-
-                    stats[stat] = (stats[stat] or 0) + value
-                end
-            end
-        end
-        return stats, primaryStat
-    end
-end
-
--- 物品属性 = GetItemStats 的装备自身数值 + 鼠标提示里多出来的部分 (附魔 / 宝石 / 插槽)
--- 不逐行判断属性来源: 提示里的合计本身就含装备自身, 减掉 API 基数剩下的就是附魔宝石的贡献,
--- 这样既不用赌客户端给每行什么 type, API 里有而提示里没有的属性 (法强) 也不会漏
-function Utils.GetItemStats(itemLink, tooltipInfo)
-    local tooltipStats, primaryStat = Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
-
-    local apiStats = C_Item and C_Item.GetItemStats and itemLink and C_Item.GetItemStats(itemLink)
+    local apiStats = C_Item.GetItemStats(itemLink)
     if not apiStats then
-        return tooltipStats, primaryStat
+        return nil
     end
 
-    local stats = {}
-    -- 装备自身的准确数值
+    local stats, primaryStat
     for stat, value in pairs(apiStats) do
         if type(stat) == "string" and type(value) == "number" then
+            stats = stats or {}
             stats[stat] = value
-        end
-    end
 
-    -- 提示里比装备自身多出来的部分
-    for stat, value in pairs(tooltipStats or {}) do
-        local base = stats[stat] or 0
-        if value > base then
-            stats[stat] = value
+            -- 主属性: 力量/敏捷/智力 里数值最高的那项 (单件装备通常只有一项)
+            if stat == "ITEM_MOD_STRENGTH_SHORT" or stat == "ITEM_MOD_AGILITY_SHORT" or stat == "ITEM_MOD_INTELLECT_SHORT" then
+                if value > 0 and (not primaryStat or value > stats[primaryStat]) then
+                    primaryStat = stat
+                end
+            end
         end
     end
 
