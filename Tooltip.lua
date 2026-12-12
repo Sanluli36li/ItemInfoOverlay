@@ -7,6 +7,7 @@ local Utils = ItemInfoOverlay:GetModule("utils")
 local issecretvalue = issecretvalue or function() return false end
 
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
+local CONFIG_TALENT = "talentPoints.enable"
 
 -- 装等和天赋都是"长期有效": 有旧值就先把旧值显示上去, 过期只代表值得重新观察, 不清数据
 -- 下面两个有效期只决定"多久之后允许重扫", 与显示无关 (比如实但过时的数字更没用的是 N/A)
@@ -283,12 +284,17 @@ local function CanIssueInspect()
     return not (InspectFrame and InspectFrame:IsShown())
 end
 
--- 值不值得再观察一次: 装等过期, 或者 (能读天赋的客户端) 天赋过期/缺失
+-- 天赋行是否显示: 开关打开, 且当前客户端能读天赋树 (正式服没有 GetTalentPointText)
+local function ShouldShowTalent()
+    return Module:GetConfig(CONFIG_TALENT) and Utils.GetTalentPointText ~= nil
+end
+
+-- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
 local function NeedsInspect(guid)
-    if not IsItemLevelFresh(guid) then
+    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not IsItemLevelFresh(guid) then
         return true
     end
-    return Utils.GetTalentPointText ~= nil and not IsTalentFresh(guid)
+    return ShouldShowTalent() and not IsTalentFresh(guid)
 end
 
 local function RequestInspect(guid)
@@ -358,7 +364,9 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
     tooltip.iioLevelLine = nil
     tooltip.iioTalentLine = nil
 
-    if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
+    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showTalent = ShouldShowTalent()
+    if not showItemLevel and not showTalent then
         return
     end
 
@@ -378,9 +386,10 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
     end
 
     tooltip.iioGuid = guid
-    tooltip.iioLevelLine = AddStatLine(tooltip, STAT_AVERAGE_ITEM_LEVEL..":", "...")
-    -- 能读天赋树的客户端 (无限) 顺带列出三系天赋点分配
-    if Utils.GetTalentPointText then
+    if showItemLevel then
+        tooltip.iioLevelLine = AddStatLine(tooltip, STAT_AVERAGE_ITEM_LEVEL..":", "...")
+    end
+    if showTalent then
         tooltip.iioTalentLine = AddStatLine(tooltip, (TALENTS or "Talents")..":", "...")
     end
 
@@ -397,7 +406,10 @@ function Module:INSPECT_READY(guid)
         pendingGuid = nil
     end
 
-    if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
+    -- 两个开关都关时不处理, 但也不清缓存: 重新打开后旧值还能先用上
+    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showTalent = ShouldShowTalent()
+    if not showItemLevel and not showTalent then
         return
     end
 
@@ -413,7 +425,9 @@ function Module:INSPECT_READY(guid)
         RefreshTooltipsForGuid(guid)
     end
 
-    CacheTalentPoints(guid, unit)
+    if showTalent then
+        CacheTalentPoints(guid, unit)
+    end
 end
 Module:RegisterEvent("INSPECT_READY")
 

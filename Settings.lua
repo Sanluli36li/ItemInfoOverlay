@@ -18,6 +18,12 @@ local function requireItemSockets()
     return ItemInfoOverlay.HasItemSockets
 end
 
+-- 三系天赋点行只在实现了 GetTalentPointText 的版本模块 (无限服) 里存在
+local function requireTalentPoints()
+    local Utils = ItemInfoOverlay:GetModule("utils")
+    return Utils ~= nil and Utils.GetTalentPointText ~= nil
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -78,6 +84,18 @@ local settings = {
             tooltip = L["tooltip.itemLevel.tooltip"],
             key = "tooltip.itemLevel.enable",
             default = true
+        },
+        {
+            -- 鼠标提示天赋信息
+            controlType = CONTROL_TYPE.CHECKBOX,
+            settingType = SETTING_TYPE.ADDON_VARIABLE,
+            name = L["tooltip.talentPoints.title"],
+            tooltip = L["tooltip.talentPoints.tooltip"],
+            key = "tooltip.talentPoints.enable",
+            default = true,
+            isVisible = function ()
+                return requireTalentPoints()
+            end
         },
         {
             -- 聊天链接增强
