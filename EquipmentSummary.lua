@@ -740,6 +740,17 @@ local function RefreshOnItemLoad(frame, itemLink)
     end)
 end
 
+-- 异步数据(如宝石)到位后合并刷新: 同一批回调只重算一次, 不必每个回调各刷一遍
+function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
+    if self.delayedRefreshTimer then
+        return
+    end
+    self.delayedRefreshTimer = C_Timer.NewTimer(0.05, function()
+        self.delayedRefreshTimer = nil
+        self:Refresh()
+    end)
+end
+
 function IIOEquipmentSummaryFrameMixin:Refresh()
     if not self:IsShown() then return end
     if self.unit then
@@ -838,20 +849,25 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     end
                 end
 
-                -- 宝石检查
+                -- 宝石检查: 宝石 ID 按链接缓存, 不再逐孔位调用 C_Item.GetItemGemID
+                local gemIDs = Utils.GetItemGemIDs(link)
                 for j = 1, 3 do
-                    local gemID = C_Item.GetItemGemID(link, j)
+                    local gemID = gemIDs[j]
 
                     if gemID then
                         gemNum = gemNum + 1
 
-                        -- 如果有未加载的宝石，则在加载后刷新
-                        local gemItem = Item:CreateFromItemID(gemID)
-
-                        if not gemItem:IsItemDataCached() then
-                            gemItem:ContinueOnItemLoad(function()
-                                self:Refresh()
-                            end)
+                        -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
+                        if not C_Item.IsItemDataCachedByID(gemID) then
+                            self.loadingGems = self.loadingGems or {}
+                            if not self.loadingGems[gemID] then
+                                self.loadingGems[gemID] = true
+                                local gemItem = Item:CreateFromItemID(gemID)
+                                gemItem:ContinueOnItemLoad(function()
+                                    self.loadingGems[gemID] = nil
+                                    self:ScheduleDelayedRefresh()
+                                end)
+                            end
                         end
                     end
                 end

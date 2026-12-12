@@ -35,12 +35,42 @@ local averageItemLevelCache = nil
 local toyInfoCache = {}
 local playerToyCache = {}
 
+-- 物品链接里的宝石 ID 缓存 (键为链接; 镶嵌变化会改变链接, 所以不需要失效)
+-- 链接只用到 gemID1~gemID3 (gemID4 客户端不使用), 一件装备最多 3 个孔
+local itemGemIDsCache = {}
+local itemGemIDsCacheCount = 0
+local ITEM_GEM_IDS_CACHE_LIMIT = 300
+
 function Utils.InvalidateItemCaches()
     wipe(coloredItemLevelCache)
     if Utils.InvalidateItemUpgradeCache then
         Utils.InvalidateItemUpgradeCache()
     end
     averageItemLevelCache = nil
+end
+
+-- 取链接中的 3 个孔位宝石 ID, 返回只读表 (没宝石的孔位为 nil)
+-- 装备栏与总览每次刷新都会逐孔位查一遍, 缓存后避免重复调用 C_Item.GetItemGemID
+function Utils.GetItemGemIDs(itemLink)
+    local cached = itemGemIDsCache[itemLink]
+    if cached then
+        return cached
+    end
+
+    local gemIDs = {
+        C_Item.GetItemGemID(itemLink, 1),
+        C_Item.GetItemGemID(itemLink, 2),
+        C_Item.GetItemGemID(itemLink, 3),
+    }
+
+    if itemGemIDsCacheCount >= ITEM_GEM_IDS_CACHE_LIMIT then
+        wipe(itemGemIDsCache)
+        itemGemIDsCacheCount = 0
+    end
+    itemGemIDsCache[itemLink] = gemIDs
+    itemGemIDsCacheCount = itemGemIDsCacheCount + 1
+
+    return gemIDs
 end
 
 local function GetCachedAverageItemLevel()

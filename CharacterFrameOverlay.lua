@@ -381,6 +381,45 @@ local function SetSocketIconScripts(socketIcon)
     socketIcon:SetScript("OnLeave", SocketIconOnLeave)
 end
 
+-- 把宝石图标落到孔位上 (宝石数据已就绪时调用)
+-- 拿不到宝石数据时 (如无限) 按空插槽样式处理
+local function ApplyGemIcon(socketIcon, itemLink, socketIndex, gemID)
+    local _, gemLink = C_Item.GetItemGem(itemLink, socketIndex)
+    local gemIcon = gemLink and select(10, C_Item.GetItemInfo(gemLink))
+
+    if not gemIcon then
+        -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
+        socketIcon.gemLink = nil
+        socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
+        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+        socketIcon:SetAlpha(1)
+        socketIcon:Show()
+        socketIcon.Quality:Hide()
+        return
+    end
+
+    local professionQuality
+    if C_TradeSkillUI and C_TradeSkillUI.GetItemReagentQualityInfo then
+        professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
+    end
+
+    socketIcon:SetNormalTexture(gemIcon)
+    socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+    socketIcon:SetAlpha(1)
+
+    -- 悬停提示由 SocketIconOnEnter 统一处理, 这里只更新状态
+    socketIcon.gemLink = gemLink
+
+    if professionQuality then
+        socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
+        socketIcon.Quality:Show()
+    else
+        socketIcon.Quality:Hide()
+    end
+
+    socketIcon:Show()
+end
+
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
     self.currentItemLink = itemLink
 
@@ -481,66 +520,39 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
     if ItemInfoOverlay.HasItemSockets and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
+        local gemIDs = Utils.GetItemGemIDs(itemLink)
         for i = 1, 3 do
             if self["GemSocket"..i] then
                 local socketIcon = self["GemSocket"..i]
-                local gemID = C_Item.GetItemGemID(itemLink, i)
+                local gemID = gemIDs[i]
 
                 -- 每次刷新先清掉上一个物品留下的悬停数据, 下面的分支只填自己需要的那项
                 socketIcon.gemLink, socketIcon.socketText, socketIcon.addSocketItemLink, socketIcon.socketMaxSockets = nil, nil, nil, nil
 
                 if gemID then
-                    -- 等待缓存宝石图标的处理方式来自 [Interface\\AddOns\\Blizzard_UIPanels_Game\\Mainline\\PaperDollFrame.lua]:2799
-                    local gemItem = Item:CreateFromItemID(gemID)
-
-                    -- 未载入: 贴个棱彩插槽上去
-                    if not gemItem:IsItemDataCached() then
+                    if C_Item.IsItemDataCachedByID(gemID) then
+                        -- 宝石数据已就绪: 直接落图标, 不必为每个孔位创建 Item 与加载回调
+                        ApplyGemIcon(socketIcon, itemLink, i, gemID)
+                    else
+                        -- 未载入: 贴个棱彩插槽上去
                         socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
                         socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                         socketIcon:SetAlpha(1)
+
+                        -- 等待到宝石物品载入
+                        local gemItem = Item:CreateFromItemID(gemID)
+                        gemItem:ContinueOnItemLoad(function()
+                            -- 浮层已切换到其他物品时, 丢弃过期的加载回调
+                            if self.currentItemLink ~= itemLink then
+                                return
+                            end
+                            if not C_Item.IsItemDataCachedByID(gemID) then
+                                return
+                            end
+
+                            ApplyGemIcon(socketIcon, itemLink, i, gemID)
+                        end)
                     end
-                    -- 等待到宝石物品载入
-                    gemItem:ContinueOnItemLoad(function()
-                        -- 浮层已切换到其他物品时, 丢弃过期的加载回调
-                        if self.currentItemLink ~= itemLink then
-                            return
-                        end
-
-                        local _, gemLink = C_Item.GetItemGem(itemLink, i)
-                        local gemIcon = gemLink and select(10, C_Item.GetItemInfo(gemLink))
-
-                        if not gemIcon then
-                            -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
-                            socketIcon.gemLink = nil
-                            socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
-                            socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-                            socketIcon:SetAlpha(1)
-                            socketIcon:Show()
-                            socketIcon.Quality:Hide()
-                            return
-                        end
-
-                        local professionQuality
-                        if C_TradeSkillUI and C_TradeSkillUI.GetItemReagentQualityInfo then
-                            professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
-                        end
-
-                        socketIcon:SetNormalTexture(gemIcon)
-                        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-                        socketIcon:SetAlpha(1)
-
-                        -- 悬停提示由 SocketIconOnEnter 统一处理, 这里只更新状态
-                        socketIcon.gemLink = gemLink
-
-                        if professionQuality then
-                            socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
-                            socketIcon.Quality:Show()
-                        else
-                            socketIcon.Quality:Hide()
-                        end
-
-                        socketIcon:Show()
-                    end)
                 else
                     -- 没有宝石
                     if i <= itemGemSocketCount then
@@ -560,12 +572,17 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         end
                     elseif Module:GetConfig(CONFIG_SOCKET_DISPLAY_MAX_SOCKETS) and i <= maxSocketsNum then
                         if addSocketItemInfo then
-                            local addSocketItem = Item:CreateFromItemID(addSocketItemInfo[1])
+                            local addSocketItemID = addSocketItemInfo[1]
                             socketIcon.addSocketItemSource = addSocketItemInfo[2]
-                            socketIcon.addSocketItemLink = C_Item.GetItemInfo(addSocketItemInfo[1]) or "[...]"
-                            addSocketItem:ContinueOnItemLoad(function()
-                                socketIcon.addSocketItemLink = select(2, C_Item.GetItemInfo(addSocketItemInfo[1]))
-                            end)
+                            socketIcon.addSocketItemLink = C_Item.GetItemInfo(addSocketItemID) or "[...]"
+
+                            -- 加孔物品数据未载入时等它到达再补链接, 已载入则不必创建 Item
+                            if not C_Item.IsItemDataCachedByID(addSocketItemID) then
+                                local addSocketItem = Item:CreateFromItemID(addSocketItemID)
+                                addSocketItem:ContinueOnItemLoad(function()
+                                    socketIcon.addSocketItemLink = select(2, C_Item.GetItemInfo(addSocketItemID))
+                                end)
+                            end
                         else
                             socketIcon.addSocketItemLink = nil
                         end
