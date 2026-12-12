@@ -961,16 +961,58 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
     end
 end
 
+-- 无限等客户端把面板的标签页竖排在面板右侧 (例如 CharacterFrameModeTabs: 64x383),
+-- 装备总览如果锚在面板右上角就会被这列标签挡住, 需要改锚到标签栏的右侧.
+-- 命名可能是 "<面板名>ModeTabs", 也可能是多个面板复用同一个标签栏, 所以依次尝试.
+local function GetSideTabs(frame)
+    if not (frame and frame.GetName and frame:IsShown()) then
+        return nil
+    end
+
+    -- 面板自己的标签栏
+    local name = frame:GetName()
+    local tabs = name and _G[name.."ModeTabs"]
+    if tabs and tabs:IsShown() then
+        return tabs
+    end
+
+    -- 复用同一列标签栏的面板: 标签栏与面板在横向上有重叠
+    tabs = CharacterFrameModeTabs
+    if tabs and tabs:IsShown() then
+        local tabsLeft, tabsRight = tabs:GetLeft(), tabs:GetRight()
+        local frameLeft, frameRight = frame:GetLeft(), frame:GetRight()
+        if tabsLeft and tabsRight and frameLeft and frameRight
+            and tabsLeft < frameRight and tabsRight > frameLeft then
+            return tabs
+        end
+    end
+
+    -- 标签栏作为面板子元素时的兜底: 名字带 Tab 且竖排
+    if frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            local childName = child.GetName and child:GetName()
+            if childName and childName:find("Tab") and child:IsShown()
+                and child:GetWidth() < child:GetHeight() then
+                return child
+            end
+        end
+    end
+
+    return nil
+end
+
 local function UpdateSummaryPoints()
     local characterRelative = CharacterFrame
     if CCS_TOAST then
         characterRelative = CharacterFrameBg
     end
 
-    -- 无限等客户端把面板标签页竖排在右侧, 装备总览需要锚到标签栏右侧才不会被遮挡
     local anchorFrame, anchorPoint = characterRelative, "TOPRIGHT"
-    if ItemInfoOverlay.IsForever and not CCS_TOAST and CharacterFrameModeTabs and CharacterFrameModeTabs:IsShown() then
-        anchorFrame, anchorPoint = CharacterFrameModeTabs, "TOPRIGHT"
+    if ItemInfoOverlay.IsForever and not CCS_TOAST then
+        local tabs = GetSideTabs(characterRelative)
+        if tabs then
+            anchorFrame, anchorPoint = tabs, "TOPRIGHT"
+        end
     end
 
     if preview then
@@ -991,7 +1033,14 @@ local function UpdateSummaryPoints()
             IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, 0)
         else
             IIOEquipmentSummaryInspectFrame:SetParent(InspectFrame)
-            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
+
+            -- 观察面板同样有竖排标签栏, 锚在面板右上角会被挡住
+            local inspectTabs = ItemInfoOverlay.IsForever and GetSideTabs(InspectFrame)
+            if inspectTabs then
+                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", inspectTabs, "TOPRIGHT", 2, 0)
+            else
+                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
+            end
         end
     elseif Module:GetConfig(CONFIG_PLAYER_ENABLE) and PaperDollFrame:IsVisible() then
         IIOEquipmentSummaryInspectFrame:Hide()
