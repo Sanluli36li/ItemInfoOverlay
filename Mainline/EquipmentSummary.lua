@@ -1,6 +1,3 @@
--- 正式服专属的装备总览补充
--- 只由 ItemInfoOverlay.toc 加载 (无限服走 Forever/EquipmentSummary.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("equipmentSummary")
@@ -28,7 +25,7 @@ local function FormatVersatilityPercent(bonus)
     return format("%.1f%%|cff7f7f7f/|r%.1f%%", bonus, bonus / 2)
 end
 
--- 正式服口径: 单主属性 + 耐力 + 爆击/急速/精通/全能 + 加速/吸血/闪避
+-- 属性: 主属性(力量/敏捷/智力 之一) + 耐力 + 爆击/急速/精通/全能 + 加速/吸血/闪避
 Module.STAT_DEF = {
     percentColumn = true,
     rows = {

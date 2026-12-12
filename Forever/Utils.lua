@@ -1,6 +1,3 @@
--- 无限 (Camelot) 专属的 Utils 补充
--- 只由 ItemInfoOverlay_Camelot.toc 加载 (正式服走 Mainline/Utils.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
@@ -29,7 +26,7 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_SHIELD = true,          -- 盾牌
 }
 
--- 专精: 无限的客户端没有专精 ID 数据 (GetSpecIDs 返回空, GetSpecialization 只是默认值),
+-- 专精: 客户端没有专精 ID 数据 (GetSpecIDs 返回空, GetSpecialization 只是默认值),
 -- 天赋界面是按"树组"组织的, 每个树组带已用点数 currencyInfos[1].spent,
 -- 点数最高的树组就是玩家的主天赋.
 -- 观察他人时配置 ID 用 INSPECT_TRAIT_CONFIG_ID (-1), 客户端会映射到当前观察对象的天赋.

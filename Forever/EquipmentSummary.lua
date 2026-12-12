@@ -1,6 +1,3 @@
--- 无限 (Camelot) 专属的装备总览补充
--- 只由 ItemInfoOverlay_Camelot.toc 加载 (正式服走 Mainline/EquipmentSummary.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("equipmentSummary")
@@ -9,14 +6,14 @@ Module.USE_FULL_UNIT_NAME = true
 Module.ANCHOR_TO_SIDE_TABS = true
 Module.REFRESH_ON_INSPECT_READY = true
 
--- 经典系客户端多一个远程/圣物栏位(18号), 名称按职业区分 (由 GetRangedSlotName 决定)
+-- 多一个远程/圣物栏位(18号), 名称按职业区分 (由 GetRangedSlotName 决定)
 -- 面板已经在 EquipmentSummary.xml 里实例化过, 所以补完槽位后要让面板重排一次
 if GetInventorySlotInfo("RANGEDSLOT") ~= nil then
     Module.EQUIPMENT_SLOTS[#Module.EQUIPMENT_SLOTS + 1] = { slotId = 18, name = RANGEDSLOT, ranged = true }
     Module:RelayoutEquipmentSlots()
 end
 
--- 无限口径: 力/敏/智各司其职, 不合成"主属性"一行; 无精通/全能/装等百分比换算
+-- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度 + 命中/爆击/急速/精通 + 加速/吸血/闪避
 Module.STAT_DEF = {
     percentColumn = false,
     rows = {

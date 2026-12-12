@@ -1,6 +1,3 @@
--- 正式服专属的物品信息补充
--- 只由 ItemInfoOverlay.toc 加载 (无限服走 Forever/ItemInfoOverlay.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("itemInfoOverlay")

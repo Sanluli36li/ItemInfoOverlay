@@ -1,6 +1,3 @@
--- 正式服专属的 Utils 补充
--- 只由 ItemInfoOverlay.toc 加载 (无限服走 Forever/Utils.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
@@ -29,7 +26,7 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_HOLDABLE = {0, 120},    -- 副手
 }
 
--- 专精: 正式服直接查专精信息 (玩家查当前专精, 他人查观察到的专精)
+-- 专精: 直接查专精信息 (玩家查当前专精, 他人查观察到的专精)
 local issecretvalue = issecretvalue or function() return false end
 
 function Utils.GetSpecNameAndIcon(unit)
@@ -248,7 +245,7 @@ function Utils.CalculateStatsRatings(stat, statNum, level)
 end
 
 --------------------
---- 插槽数量 (正式服)
+--- 插槽数量
 --------------------
 
 -- 添加插槽用的物品

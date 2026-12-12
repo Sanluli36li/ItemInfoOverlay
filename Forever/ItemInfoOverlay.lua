@@ -1,6 +1,3 @@
--- 无限 (Camelot) 专属的物品信息补充
--- 只由 ItemInfoOverlay_Camelot.toc 加载 (正式服走 Mainline/ItemInfoOverlay.lua), 无需再做版本判断
-
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("itemInfoOverlay")

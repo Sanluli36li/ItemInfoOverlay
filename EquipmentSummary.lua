@@ -42,7 +42,7 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d",
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
--- 属性统计的显示口径: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
+-- 属性统计: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
 -- percentColumn  是否需要百分比列
 -- rows           行定义, 字段:
 --   key      采集键 (Utils 的 COLLECT_KEYS 里必须有它, 否则读到的恒为 0)
