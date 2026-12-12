@@ -13,10 +13,12 @@ if GetInventorySlotInfo("RANGEDSLOT") ~= nil then
     Module:RelayoutEquipmentSlots()
 end
 
--- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度 + 命中/爆击/急速/精通 + 加速/吸血/闪避
+-- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度
+--       + 命中/爆击/破甲 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性
 Module.STAT_DEF = {
     percentColumn = false,
     rows = {
+        -- 主属性与资源
         { key = "ITEM_MOD_STRENGTH_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_AGILITY_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
@@ -24,14 +26,20 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_SPELL_POWER_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_ATTACK_POWER_SHORT", color = "ff00ff00", optional = true },
+        -- 输出向副属性
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_EXPERTISE_RATING_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_RESILIENCE_RATING_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true },
-        { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true },
-        { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true },
+        -- 生存向副属性
+        { key = "ITEM_MOD_DEFENSE_SKILL_RATING", color = "ff00ff00", optional = true },
+        { key = "ITEM_MOD_DODGE_RATING", color = "ff00ff00", optional = true },
+        { key = "ITEM_MOD_PARRY_RATING", color = "ff00ff00", optional = true },
+        { key = "ITEM_MOD_MANA_REGENERATION", color = "ff00ff00", optional = true },
+        -- 抗性: 只在对应抗性装出现
+        { key = "ITEM_MOD_FIRE_RESISTANCE", color = "ff007fff", optional = true },
+        { key = "ITEM_MOD_FROST_RESISTANCE", color = "ff007fff", optional = true },
+        { key = "ITEM_MOD_SHADOW_RESISTANCE", color = "ff007fff", optional = true },
+        { key = "ITEM_MOD_NATURE_RESISTANCE", color = "ff007fff", optional = true },
+        { key = "ITEM_MOD_ARCANE_RESISTANCE", color = "ff007fff", optional = true },
     },
 }

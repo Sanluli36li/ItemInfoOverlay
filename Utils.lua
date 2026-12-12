@@ -254,6 +254,15 @@ for _, stat in ipairs({
     "ITEM_MOD_CR_SPEED_SHORT",          -- 加速
     "ITEM_MOD_CR_LIFESTEAL_SHORT",      -- 吸血
     "ITEM_MOD_CR_AVOIDANCE_SHORT",      -- 闪避
+    "ITEM_MOD_DEFENSE_SKILL_RATING",    -- 防御等级
+    "ITEM_MOD_DODGE_RATING",            -- 躲闪
+    "ITEM_MOD_PARRY_RATING",            -- 招架
+    "ITEM_MOD_MANA_REGENERATION",       -- 每5秒回蓝
+    "ITEM_MOD_FIRE_RESISTANCE",         -- 火焰抗性
+    "ITEM_MOD_FROST_RESISTANCE",        -- 冰霜抗性
+    "ITEM_MOD_SHADOW_RESISTANCE",       -- 暗影抗性
+    "ITEM_MOD_NATURE_RESISTANCE",       -- 自然抗性
+    "ITEM_MOD_ARCANE_RESISTANCE",       -- 奥术抗性
 }) do
     if _G[stat] then
         COLLECT_KEYS[#COLLECT_KEYS + 1] = stat
