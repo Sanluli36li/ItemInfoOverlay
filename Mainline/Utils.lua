@@ -246,3 +246,94 @@ function Utils.CalculateStatsRatings(stat, statNum, level)
         return bonus
     end
 end
+
+--------------------
+--- 插槽数量 (正式服)
+--------------------
+
+-- 添加插槽用的物品
+local SOCKET_SETTING_ITEMS = {
+    [213777] = {213777, "professions"},  -- 卓越珠宝师的底座(珠宝加工)
+    -- 至暗之夜 S2
+    [275707] = {275707, "greatVault"},  -- 毒瘴珠宝镶嵌器(宏伟宝库)
+    [276187] = {276187, "pvp"},         -- 烈毒珠宝师的底座(PvP)
+    -- 至暗之夜 S1
+    [263897] = {263897, "greatVault"},  -- 光耀珠宝镶嵌器(宏伟宝库)
+    [257535] = {257535, "pvp"},         -- 星河珠宝师的底座(PvP)
+}
+
+-- 物品插槽最大数量
+local EQUIP_LOC_MAX_SOCKETS = {
+    expansion = {   -- 资料片中添加插槽的物品
+        [LE_EXPANSION_DRAGONFLIGHT] = {
+            -- 多层勋章镶嵌底座 已被移除
+            -- INVTYPE_NECK = { 3, 192994 }
+        },
+        [LE_EXPANSION_WAR_WITHIN] = {
+            INVTYPE_NECK = { 2, SOCKET_SETTING_ITEMS[213777], false },
+            INVTYPE_FINGER = { 2, SOCKET_SETTING_ITEMS[213777], false }
+        },
+    },
+    season = {      -- 赛季内有效的添加插槽的物品
+        [37] = {
+            minItemLevel = 266,
+            -- 至暗之夜S2
+            INVTYPE_HEAD = { 1, SOCKET_SETTING_ITEMS[275707], SOCKET_SETTING_ITEMS[257535] },
+            INVTYPE_WAIST = { 1, SOCKET_SETTING_ITEMS[275707], SOCKET_SETTING_ITEMS[257535] },
+            INVTYPE_WRIST = { 1, SOCKET_SETTING_ITEMS[275707], SOCKET_SETTING_ITEMS[257535] },
+        },
+        [34] = {
+            minItemLevel = 220,
+            -- 至暗之夜S1 /星河珠宝师的底座(PvP)
+            INVTYPE_HEAD = { 1, SOCKET_SETTING_ITEMS[263897], SOCKET_SETTING_ITEMS[257535] },
+            INVTYPE_WAIST = { 1, SOCKET_SETTING_ITEMS[263897], SOCKET_SETTING_ITEMS[257535] },
+            INVTYPE_WRIST = { 1, SOCKET_SETTING_ITEMS[263897], SOCKET_SETTING_ITEMS[257535] },
+        }
+    }
+}
+
+local function isPvpItem(itemLink, pvpItemLevel)
+    if not pvpItemLevel then
+        -- 没有PvP物品等级
+        return false
+    end
+
+    local itemEquipLoc, _, _, _, _, _, _, setID= select(9, C_Item.GetItemInfo(itemLink))
+
+    if setID and (itemEquipLoc == "INVTYPE_HEAD"
+    or itemEquipLoc == "INVTYPE_SHOULDER"
+    or itemEquipLoc == "INVTYPE_CHEST" or itemEquipLoc == "INVTYPE_ROBE"
+    or itemEquipLoc == "INVTYPE_HAND"
+    or itemEquipLoc == "INVTYPE_LEGS") then
+        -- 是套装部位 且拥有套装ID
+        return false
+    end
+
+    return true
+end
+
+function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
+    local itemEquipLoc, _, _, _, _, _, expansionID = select(9, C_Item.GetItemInfo(itemLink))
+    local seasonID = C_SeasonInfo.GetCurrentDisplaySeasonID()
+    local maxSocketInfo
+
+    if seasonID and EQUIP_LOC_MAX_SOCKETS.season[seasonID] and EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc] and itemLevel >= EQUIP_LOC_MAX_SOCKETS.season[seasonID].minItemLevel then
+        maxSocketInfo = EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc]
+    elseif EQUIP_LOC_MAX_SOCKETS.expansion[expansionID] and EQUIP_LOC_MAX_SOCKETS.expansion[expansionID][itemEquipLoc] then
+        maxSocketInfo = EQUIP_LOC_MAX_SOCKETS.expansion[expansionID][itemEquipLoc]
+    end
+
+    if maxSocketInfo then
+        if isPvpItem(itemLink, pvpItemLevel) then
+            if maxSocketInfo[3] == false then
+                return 0
+            else
+                return maxSocketInfo[1], maxSocketInfo[3] or maxSocketInfo[2]
+            end
+        else
+            return maxSocketInfo[1], maxSocketInfo[2]
+        end
+    else
+        return 0
+    end
+end

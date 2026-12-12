@@ -432,7 +432,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.Enchant:Hide()
     end
 
-    if ItemInfoOverlay.HasItemSockets and Module:GetConfig(CONFIG_SOCKET) then
+    if ItemInfoOverlay.HasItemSockets and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
         for i = 1, 3 do
