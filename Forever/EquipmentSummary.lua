@@ -10,8 +10,10 @@ Module.ANCHOR_TO_SIDE_TABS = true
 Module.REFRESH_ON_INSPECT_READY = true
 
 -- 经典系客户端多一个远程/圣物栏位(18号), 名称按职业区分 (由 GetRangedSlotName 决定)
+-- 面板已经在 EquipmentSummary.xml 里实例化过, 所以补完槽位后要让面板重排一次
 if GetInventorySlotInfo("RANGEDSLOT") ~= nil then
     Module.EQUIPMENT_SLOTS[#Module.EQUIPMENT_SLOTS + 1] = { slotId = 18, name = RANGEDSLOT, ranged = true }
+    Module:RelayoutEquipmentSlots()
 end
 
 -- 无限口径: 力/敏/智各司其职, 不合成"主属性"一行; 无精通/全能/装等百分比换算

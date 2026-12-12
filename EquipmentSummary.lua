@@ -524,33 +524,49 @@ end
 
 IIOEquipmentSummaryFrameMixin = {}
 
-function IIOEquipmentSummaryFrameMixin:OnLoad()
-    BackdropTemplateMixin.OnBackdropLoaded(self)
+-- 槽位布局可以重跑: 面板由 XML 直接实例化, OnLoad 早于版本补充文件加载,
+-- 版本文件往 Module.EQUIPMENT_SLOTS 里补完栏位后需要调用 Module:RelayoutEquipmentSlots()
+local function LayoutSlots(frame)
+    frame.slots = frame.slots or {}
+    frame.slotNum = 0
 
-    self.slots = {}
-    self.slotNum = 0
-
-    local lastRegion = self.SubTitle
+    local lastRegion = frame.SubTitle
     for i, slot in ipairs(EQUIPMENT_SLOTS) do
         local slotId = slot.slotId
 
-        if not self.slots[slotId] then
-            self.slots[slotId] = CreateFrame("Frame", nil, self, "IIOEquipmentSummaryEntryTemplate")
+        if not frame.slots[slotId] then
+            frame.slots[slotId] = CreateFrame("Frame", nil, frame, "IIOEquipmentSummaryEntryTemplate")
         end
 
-        self.slots[slotId]:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -2)
-        self.slots[slotId]:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -2)
-        self.slots[slotId]:Show()
+        frame.slots[slotId]:ClearAllPoints()
+        frame.slots[slotId]:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -2)
+        frame.slots[slotId]:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -2)
+        frame.slots[slotId]:Show()
 
-        self.slots[slotId].slotName = slot.name
-        self.slots[slotId].SlotName.Text:SetText(slot.name)
+        frame.slots[slotId].slotName = slot.name
+        frame.slots[slotId].SlotName.Text:SetText(slot.name)
 
-        self.slotNum = self.slotNum + 1
-        lastRegion = self.slots[slotId]
+        frame.slotNum = frame.slotNum + 1
+        lastRegion = frame.slots[slotId]
     end
 
-    self.InfoText:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -10)
-    self.InfoText:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -10)
+    frame.InfoText:ClearAllPoints()
+    frame.InfoText:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -10)
+    frame.InfoText:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -10)
+end
+
+function Module:RelayoutEquipmentSlots()
+    for _, frame in ipairs({ IIOEquipmentSummaryPlayerFrame, IIOEquipmentSummaryInspectFrame }) do
+        if frame then
+            LayoutSlots(frame)
+        end
+    end
+end
+
+function IIOEquipmentSummaryFrameMixin:OnLoad()
+    BackdropTemplateMixin.OnBackdropLoaded(self)
+
+    LayoutSlots(self)
 
     self.ItemStatsTips:SetScript("OnEnter", function (button)
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
