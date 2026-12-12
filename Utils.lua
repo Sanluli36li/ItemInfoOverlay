@@ -6,13 +6,7 @@ local Utils = ItemInfoOverlay:NewModule("utils")
 --- 数据库
 --------------------
 
--- BonusID
--- 一些物品使用 BonusID 区分物品升级路线
-local BONUS_ID_DATABASE = {
-    -- 至暗之夜第一赛季
-    [13653] = { trackStringID = TRACK_STRING_ID_HERO, season = 34 },    -- 晋升虚空锻造: 英雄
-    [13654] = { trackStringID = TRACK_STRING_ID_MYTH, season = 34 },    -- 晋升虚空锻造: 史诗
-}
+-- 物品升级轨道的 BonusID 表与轨道常量在 Mainline/Utils.lua (正式服专有)
 
 -- 双唯一物品
 -- (除了"装备唯一"外, 还有其他"装备唯一: XXX"限制的物品
@@ -73,14 +67,15 @@ local EQUIP_LOC_MAX_SOCKETS = {
 --------------------
 -- 装等染色文本缓存 (键为物品链接+装等; 升级/附魔/宝石都会改变链接, 天然不存在脏数据)
 local coloredItemLevelCache = {}
-local itemUpgradeInfoCache = {}
 local averageItemLevelCache = nil
 local toyInfoCache = {}
 local playerToyCache = {}
 
 function Utils.InvalidateItemCaches()
     wipe(coloredItemLevelCache)
-    wipe(itemUpgradeInfoCache)
+    if Utils.InvalidateItemUpgradeCache then
+        Utils.InvalidateItemUpgradeCache()
+    end
     averageItemLevelCache = nil
 end
 
@@ -353,14 +348,6 @@ function Utils.GetRGBAFromHexColor(hex)
     return r, g, b, a
 end
 
-local TRACK_STRING_ID_MYTH = 978
-local TRACK_STRING_ID_HERO = 974
-local TRACK_STRING_ID_CHAMPION = 973
-local TRACK_STRING_ID_VETERAN = 972
-local TRACK_STRING_ID_ADVENTURER = 971
-local TRACK_STRING_ID_EXPLORER = 970
-
-
 function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     local cacheKey = itemLink.."|"..tostring(itemLevel)..(isPvP and "|P" or "")
     local cached = coloredItemLevelCache[cacheKey]
@@ -386,77 +373,15 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         end
     end
 
-    if ItemInfoOverlay.IsMainlineClient and ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade") then
-        local trackStringID
-        if C_Item.IsEquippableItem(itemLink) then
-            -- 升级轨道信息按链接缓存 (该API开销较大)
-            local itemUpgradeInfo = itemUpgradeInfoCache[itemLink]
-            if itemUpgradeInfo == nil then
-                itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
-                itemUpgradeInfoCache[itemLink] = itemUpgradeInfo or false
-            end
-            if itemUpgradeInfo and itemUpgradeInfo.trackStringID then
-                if not (ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.ignoreLegacy") and itemUpgradeInfo.maxLevel == 0) then
-                    trackStringID = itemUpgradeInfo.trackStringID
-                end
-            else
-                -- 通过bonusID判断
-                local itemLinkData = Utils.GetItemLinkDataTable(itemLink)
-                if itemLinkData and itemLinkData.bonusIDs then
-                    for _, bonusID in pairs(itemLinkData.bonusIDs) do
-                        if BONUS_ID_DATABASE[bonusID] then
-                            if BONUS_ID_DATABASE[bonusID].trackStringID and not (ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.ignoreLegacy") and BONUS_ID_DATABASE[bonusID].season and BONUS_ID_DATABASE[bonusID].season < C_SeasonInfo.GetCurrentDisplaySeasonID()) then
-                                trackStringID = BONUS_ID_DATABASE[bonusID].trackStringID
-                                break
-                            end
-                        end
-                    end
-                end
-            end
-        elseif (classID == Enum.ItemClass.Reagent and subclassID == Enum.ItemReagentSubclass.ContextToken) or (classID == Enum.ItemClass.Miscellaneous and subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic) then
-            -- 珍玩 / 套装兑换物
-            local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
-            if tooltipInfo and tooltipInfo.lines and tooltipInfo.lines[2] then
-                if tooltipInfo.lines[2].leftText:find(PLAYER_DIFFICULTY6) then
-                    -- 史诗难度 对应神话
-                    trackStringID = TRACK_STRING_ID_MYTH
-                elseif tooltipInfo.lines[2].leftText:find(PLAYER_DIFFICULTY2) then
-                    -- 英雄难度 对应英雄
-                    trackStringID = TRACK_STRING_ID_HERO
-                elseif tooltipInfo.lines[2].leftText:find(PLAYER_DIFFICULTY3) then
-                    -- 随机团队 对应老兵
-                    trackStringID = TRACK_STRING_ID_VETERAN
-                elseif tooltipInfo.lines[2].type == Enum.TooltipDataLineType.ItemLevel then
-                    -- 没有难度行, 直接进入物品等级: 普通难度 对应勇士
-                    trackStringID = TRACK_STRING_ID_CHAMPION
-                end
-            end
-        end
-
-        if trackStringID == TRACK_STRING_ID_MYTH or (isPvP and trackStringID == TRACK_STRING_ID_CHAMPION) then
-            -- 神话
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.myth"))
-        elseif trackStringID == TRACK_STRING_ID_HERO or (isPvP and trackStringID == TRACK_STRING_ID_VETERAN) then
-            -- 英雄
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.hero"))
-        elseif trackStringID == TRACK_STRING_ID_CHAMPION or (isPvP and trackStringID == TRACK_STRING_ID_EXPLORER) then
-            -- 勇士
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.champion"))
-        elseif trackStringID == TRACK_STRING_ID_VETERAN then
-            -- 老兵
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.veteran"))
-        elseif trackStringID == TRACK_STRING_ID_ADVENTURER or trackStringID == TRACK_STRING_ID_EXPLORER then
-            -- 探索者 / 冒险者
-            r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.explorer"))
-        end
-
-        if ItemInfoOverlay:GetConfig("color.itemLevel") == 1 then
-            -- 传家宝/神器/传说物品 通常拥有其特殊的升级方式
-            -- 当默认使用固定颜色时，这些物品以品质染色以凸显其特殊的升级模式
-            if itemQuality and itemQuality >= 5 then
-                r, g, b = C_Item.GetItemQualityColor(itemQuality)
-            end
-        end
+    -- 物品升级轨道染色 (正式服专有): 由 Mainline/Utils.lua 实现, 返回覆盖后的颜色
+    if Utils.GetItemUpgradeTrackColor then
+        r, g, b = Utils.GetItemUpgradeTrackColor({
+            itemLink = itemLink,
+            isPvP = isPvP,
+            itemQuality = itemQuality,
+            classID = classID,
+            subclassID = subclassID,
+        }, r, g, b)
     end
 
     -- 低等级物品染色 (平均装等按换装事件缓存, 不再逐物品调用)
