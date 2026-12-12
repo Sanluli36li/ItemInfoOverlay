@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("tooltip")
+local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 
 local issecretvalue = issecretvalue or function(unit)
@@ -10,10 +11,13 @@ end
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
 
 local playerItemLevelCache = { }
+-- 三系天赋点分配的文本缓存 (键为 GUID), 只有能读天赋树的客户端才会有内容
+local talentPointCache = { }
 
 local itemLevelLine
 local itemLevelTooltip
 local itemLevelGuid
+local talentLine
 local isBlzInspecting
 local isIIOInspecting
 local lastInspectTime
@@ -43,7 +47,7 @@ local function GetTooltipUnitInfo(self)
 end
 
 local function RefreshItemLevelTooltip()
-    if not itemLevelLine or not itemLevelTooltip then
+    if not itemLevelTooltip or not itemLevelLine then
         return
     end
 
@@ -58,6 +62,40 @@ local function RefreshItemLevelTooltip()
         itemLevelLine:SetText("...")
     else
         itemLevelLine:SetText("N/A")
+    end
+
+    if talentLine and talentLine.SetText then
+        if talentPointCache[guid] then
+            talentLine:SetText(talentPointCache[guid])
+        elseif guid == lastInspectGuid then
+            talentLine:SetText("...")
+        else
+            talentLine:SetText("N/A")
+        end
+    end
+end
+
+-- 天赋数据不一定和 INSPECT_READY 同帧到达, 拿不到就隔一会儿重试几次
+local function CacheTalentPoints(guid, unit, attempt)
+    if not Utils.GetTalentPointText or not unit then
+        return
+    end
+
+    local text = Utils.GetTalentPointText(unit)
+    if text then
+        talentPointCache[guid] = text
+        RefreshItemLevelTooltip()
+        return
+    end
+
+    attempt = attempt or 0
+    if attempt < 4 then
+        C_Timer.After(0.5, function()
+            local freshUnit = UnitTokenFromGUID(guid)
+            if freshUnit then
+                CacheTalentPoints(guid, freshUnit, attempt + 1)
+            end
+        end)
     end
 end
 
@@ -111,6 +149,21 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(self
                 end
                 itemLevelLine = line
 
+                -- 能读天赋树的客户端 (无限) 顺带列出三系天赋点分配
+                talentLine = nil
+                if Utils.GetTalentPointText then
+                    self:AddDoubleLine((TALENTS or "Talents")..":", "...", nil, nil, nil, 1, 1, 1)
+
+                    local talentRight
+                    if self.GetRightLine then
+                        talentRight = self:GetRightLine(self:NumLines())
+                    end
+                    if not talentRight and self:GetName() then
+                        talentRight = _G[self:GetName().."TextRight"..self:NumLines()]
+                    end
+                    talentLine = talentRight
+                end
+
                 RefreshItemLevelTooltip()
             end
         end
@@ -151,6 +204,9 @@ function Module:INSPECT_READY(guid)
             playerItemLevelCache[guid] = { GetTime(), itemLevel }
 
             RefreshItemLevelTooltip()
+
+            -- 观察完成的同时把三系天赋点分配也取下来
+            CacheTalentPoints(guid, unit)
         end
 
         if isIIOInspecting then

@@ -35,7 +35,8 @@ Utils.EquipLocCanEnchant = {
 -- 观察他人时配置 ID 用 INSPECT_TRAIT_CONFIG_ID (-1), 客户端会映射到当前观察对象的天赋.
 local INSPECT_TRAIT_CONFIG_ID = (Constants and Constants.TraitConsts and Constants.TraitConsts.INSPECT_TRAIT_CONFIG_ID) or -1
 
-function Utils.GetSpecNameAndIcon(unit)
+-- 取某个单位各天赋树的已用点数: { { name, icon, spent }, ... } (经典三系就是三个树组)
+local function GetTalentTrees(unit)
     if not (C_Traits and C_Traits.GetConfigInfo and C_Traits.GetGroupDisplayInfoByTreeID and C_Traits.GetGroupCurrencyInfo) then
         return nil
     end
@@ -66,18 +67,61 @@ function Utils.GetSpecNameAndIcon(unit)
         spentByGroupID[groupInfo.traitNodeGroupID] = currencyInfo and currencyInfo.spent or 0
     end
 
-    local bestDisplayInfo, bestSpent = nil, 0
+    local trees = {}
     for _, displayInfo in ipairs(displayInfos) do
-        local spent = spentByGroupID[displayInfo.groupID] or 0
-        if spent > bestSpent then
-            bestDisplayInfo, bestSpent = displayInfo, spent
+        trees[#trees + 1] = {
+            name = displayInfo.displayName,
+            icon = displayInfo.icon,
+            spent = spentByGroupID[displayInfo.groupID] or 0,
+        }
+    end
+
+    return trees
+end
+
+function Utils.GetSpecNameAndIcon(unit)
+    local trees = GetTalentTrees(unit)
+    if not trees then
+        return nil
+    end
+
+    local bestTree, bestSpent = nil, 0
+    for _, tree in ipairs(trees) do
+        if tree.spent > bestSpent then
+            bestTree, bestSpent = tree, tree.spent
         end
     end
 
     -- 三系都没有点数 (新号 / 天赋数据未到) 时不算专精
-    if not bestDisplayInfo then
+    if not bestTree then
         return nil
     end
 
-    return bestDisplayInfo.displayName, bestDisplayInfo.icon
+    return bestTree.name, bestTree.icon
 end
+
+-- 主天赋与三系点数, 例如 "平衡(1/0/0)": 三个数字按树组顺序 (平衡/野性战斗/恢复)
+-- 全为 0 时返回 nil, 让调用方知道天赋数据还没到
+function Utils.GetTalentPointText(unit)
+    local trees = GetTalentTrees(unit)
+    if not trees or #trees == 0 then
+        return nil
+    end
+
+    local spentTexts = {}
+    local total, bestTree, bestSpent = 0, nil, 0
+    for _, tree in ipairs(trees) do
+        spentTexts[#spentTexts + 1] = format("%d", tree.spent)
+        total = total + tree.spent
+        if tree.spent > bestSpent then
+            bestTree, bestSpent = tree, tree.spent
+        end
+    end
+
+    if total == 0 or not bestTree then
+        return nil
+    end
+
+    return format("%s(%s)", bestTree.name or "?", table.concat(spentTexts, "/"))
+end
+
