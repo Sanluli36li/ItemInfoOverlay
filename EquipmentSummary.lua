@@ -796,7 +796,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
         if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
             text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
-            C_Item.GetItemClassInfo(8), hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
+            -- 附魔: 物品类别 8 的名称在无限客户端是 "Generic (OBSOLETE)", 改用全局字符串 ENCHANTS
+            ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
 
             if ItemInfoOverlay.HasItemSockets then
                 text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
