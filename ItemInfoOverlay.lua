@@ -32,6 +32,27 @@ local pool = CreateFramePool("Frame", UIParent, "IIOItemInfoOverlayTemplate")
 -- 渲染版本号: 外观/颜色/学会配方等变化时递增, 使各浮层的"同链接跳过"失效
 local renderVersion = 0
 
+-- 判断按钮是否属于某个界面: 逐层向上比对父框体 (最多 4 层, 覆盖模板嵌套)
+-- 掉落拾取窗口等界面没有自己的更新钩子可挂, 只能靠按钮的归属来区分
+local function IsButtonInFrame(button, frame)
+    if not frame or not button or not button.GetParent then
+        return false
+    end
+
+    local parent = button:GetParent()
+    for _ = 1, 4 do
+        if not parent then
+            return false
+        end
+        if parent == frame then
+            return true
+        end
+        parent = parent.GetParent and parent:GetParent() or nil
+    end
+
+    return false
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -507,7 +528,8 @@ end
 function Module:ReleaseOtherOverlays()
     local frames = {}
     for overlay in pool:EnumerateActive() do
-        if not overlay.type and not overlay.alwaysRefresh and overlay.frame then
+        -- 掉落拾取窗口有自己的开关, 不计入"其他"
+        if not overlay.type and not overlay.alwaysRefresh and overlay.frame and not IsButtonInFrame(overlay.frame, LootFrame) then
             frames[#frames + 1] = overlay.frame
         end
     end
@@ -713,7 +735,14 @@ hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, s
         return
     end
 
-    if not Module:GetConfig("frames.other") then
+    -- 掉落拾取窗口有自己的开关, 不受"其他"影响
+    local isLoot = IsButtonInFrame(button, _G.LootFrame)
+    if isLoot and not Module:GetConfig("frames.blizzard.loot") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not Module:GetConfig("frames.other") then
         if button and button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -741,7 +770,14 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
         return
     end
 
-    if not Module:GetConfig("frames.other") then
+    -- 掉落拾取窗口有自己的开关, 不受"其他"影响
+    local isLoot = IsButtonInFrame(button, _G.LootFrame)
+    if isLoot and not Module:GetConfig("frames.blizzard.loot") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not Module:GetConfig("frames.other") then
         if button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -894,23 +930,57 @@ hooksecurefunc("MerchantFrameItem_UpdateQuality", function(button, link, isBound
     end
 end)
 
--- roll点框体
-hooksecurefunc("GroupLootContainer_OpenNewFrame", function(rollID, rollTime)
+-- roll点框体: 掷骰弹窗复用 GroupLootFrame1..4, 开关切换时也要能立刻重画
+local function UpdateGroupLootFrames()
+    local enabled = Module:GetConfig("frames.blizzard.groupLoot")
+
     for i = 1, 4 do
         local frame = _G["GroupLootFrame"..i]
         if frame and frame.rollID then
-            local overlay = Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame")
-
-            local itemLink = GetLootRollItemLink(frame.rollID)
-            local tooltipInfo = C_TooltipInfo.GetLootRollItem(frame.rollID)
-
-            if itemLink then
-                local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-                overlay:SetItemData(itemLink, tooltipInfo, itemLevel)
+            if not enabled then
+                Module:ReleaseItemInfoOverlay(frame.IconFrame)
+            else
+                local itemLink = GetLootRollItemLink(frame.rollID)
+                if itemLink then
+                    local tooltipInfo = C_TooltipInfo.GetLootRollItem(frame.rollID)
+                    local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+                    Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemData(itemLink, tooltipInfo, itemLevel)
+                end
             end
         end
     end
-end)
+end
+
+hooksecurefunc("GroupLootContainer_OpenNewFrame", UpdateGroupLootFrames)
+
+function Module:RefreshGroupLootOverlays()
+    UpdateGroupLootFrames()
+end
+
+-- 掉落拾取窗口: 按钮在滚动框里复用, 切换开关时逐个刷新
+function Module:RefreshLootOverlays()
+    local scrollBox = _G.LootFrame and _G.LootFrame.ScrollBox
+    local rows = scrollBox and scrollBox.view and scrollBox.view.frames
+    if type(rows) ~= "table" then
+        return
+    end
+
+    local enabled = Module:GetConfig("frames.blizzard.loot")
+    for _, row in pairs(rows) do
+        local button = row.Item
+        if button then
+            if not enabled then
+                Module:ReleaseItemInfoOverlay(button)
+            else
+                local index = row.GetSlotIndex and row:GetSlotIndex()
+                local itemLink = index and GetLootSlotLink(index)
+                if itemLink then
+                    Utils.GetItemInfoOverlay(button):SetItemFromLink(itemLink)
+                end
+            end
+        end
+    end
+end
 
 function Module:AfterLogin()
     if Baganator then

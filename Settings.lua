@@ -1622,6 +1622,30 @@ local settings = {
                     end
                 },
                 {
+                    -- 掉落拾取窗口
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.loot.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.loot.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.loot",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshLootOverlays()
+                    end
+                },
+                {
+                    -- 掷骰提示
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.groupLoot.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.groupLoot.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.groupLoot",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshGroupLootOverlays()
+                    end
+                },
+                {
                     controlType = CONTROL_TYPE.SECTION_HEADER,
                     name = ADDONS,
                     require = function()
