@@ -6,12 +6,7 @@ Module.USE_FULL_UNIT_NAME = true
 Module.ANCHOR_TO_SIDE_TABS = true
 Module.REFRESH_ON_INSPECT_READY = true
 
--- 多一个远程/圣物栏位(18号), 名称按职业区分 (由 GetRangedSlotName 决定)
--- 面板已经在 EquipmentSummary.xml 里实例化过, 所以补完槽位后要让面板重排一次
-if GetInventorySlotInfo("RANGEDSLOT") ~= nil then
-    Module.EQUIPMENT_SLOTS[#Module.EQUIPMENT_SLOTS + 1] = { slotId = 18, name = RANGEDSLOT, ranged = true }
-    Module:RelayoutEquipmentSlots()
-end
+-- 18 号远程/圣物栏位由基础文件按客户端是否登记该栏位来补, 这里不再追加
 
 -- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度
 --       + 命中/爆击/破甲 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性

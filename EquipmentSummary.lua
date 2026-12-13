@@ -323,7 +323,14 @@ local EQUIPMENT_SLOTS = {
 -- 装备栏位列表: 版本差异 (如无限多出来的远程/圣物栏位) 由补充文件往里追加
 Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
 
--- 远程/圣物栏位(18号), 经典系客户端才有, 由 Forever 的补充文件登记
+-- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
+-- 本文件在 EquipmentSummary.xml 顶部先于面板实例化执行, 所以这里补完栏位不必再重排
+Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
+if Module.HAS_RANGED_SLOT then
+    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = 18, name = rawget(_G, "RANGEDSLOT") or "Ranged", ranged = true }
+end
+
+-- 远程/圣物栏位在槽位表里的位置, 名称按职业区分
 local RANGED_SLOT_ID = 18
 
 -- 使用圣物(圣契/图腾/神像)的职业由客户端判断
@@ -763,7 +770,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         self.Title:SetText(name)
 
         -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
-        -- (该栏位由版本文件登记, 正式服没有, 所以直接看有没有这一栏)
+        -- (该栏位由 Module.HAS_RANGED_SLOT 决定, 正式服没有, 所以直接看有没有这一栏)
         if self.slots[RANGED_SLOT_ID] then
             local rangedSlot = self.slots[RANGED_SLOT_ID]
             local rangedSlotName = GetRangedSlotName(self.unit)

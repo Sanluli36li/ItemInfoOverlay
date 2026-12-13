@@ -51,13 +51,20 @@ local EQUIPMENT_SLOTS = {
     [15] = {id = 15, side = "LEFT", name = "Back"},
     [16] = {id = 16, side = "RIGHT", name = "MainHand", offsetY = -8},
     [17] = {id = 17, side = "LEFT", name = "SecondaryHand", offsetY = -8},
-    --    [18] = {id = 18, side = "LEFT", name = "Ranged", canEnchant = false},
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
 
 -- 版本差异由 Mainline/CharacterFrameOverlay.lua 与 Forever/CharacterFrameOverlay.lua 覆盖:
 -- 槽位表可以直接增改条目, 其余能力用下面的开关.
 Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
+
+-- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
+-- 有这一栏时主手留在右侧, 远程接过副手原本的左侧位置, 副手改到图标下方居中
+Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
+if Module.HAS_RANGED_SLOT then
+    EQUIPMENT_SLOTS[18] = {id = 18, side = "LEFT", name = "Ranged", offsetY = -8}
+    EQUIPMENT_SLOTS[17].below = true
+end
 
 -- PvP 物品等级 (只有正式服有)
 Module.HAS_PVP_ITEM_LEVEL = false

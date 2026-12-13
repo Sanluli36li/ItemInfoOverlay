@@ -511,6 +511,32 @@ end
 Utils:RegisterEvent("PLAYER_LEVEL_CHANGED")
 
 --------------------
+--- 客户端能力探测
+--------------------
+
+-- 远程/圣物栏位的槽位号: 经典系客户端才有, 正式服上 GetInventorySlotInfo 会直接报错
+-- 各客户端登记的名字大小写不统一(如 "RangedSlot" / "RANGEDSLOT"), 两种都试, 结果缓存
+local RANGED_SLOT_NAMES = { "RangedSlot", "RANGEDSLOT" }
+local rangedSlotChecked = false
+local rangedSlotID
+
+function Utils.GetRangedSlotID()
+    if not rangedSlotChecked then
+        rangedSlotChecked = true
+
+        for _, slotName in ipairs(RANGED_SLOT_NAMES) do
+            local ok, slotID = pcall(GetInventorySlotInfo, slotName)
+            if ok and type(slotID) == "number" then
+                rangedSlotID = slotID
+                break
+            end
+        end
+    end
+
+    return rangedSlotID
+end
+
+--------------------
 --- 暴雪界面兼容
 --------------------
 
