@@ -769,6 +769,29 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
     Module:ReleaseItemInfoOverlay(button)
 end)
 
+-- 清空格子: 背包类插件(如 EllesmereUIBags)把格子清空时只调 SetItemButtonTexture(nil) 与 SetItemButtonCount(0),
+-- 不会走 SetItemButtonQuality, 不跟着释放浮层的话, 移动物品后旧信息会留在原来的格子上
+local function ReleaseOverlayOnEmptySlot(button, texture)
+    -- 个别客户端把 SetItemButtonTexture 定义成只收 texture 的全局函数, 这时拿不到按钮
+    if type(button) ~= "table" then
+        return
+    end
+
+    if texture == nil or texture == "" then
+        if button.ItemInfoOverlay then
+            Module:ReleaseItemInfoOverlay(button)
+        end
+    end
+end
+
+if ItemButtonMixin and ItemButtonMixin.SetItemButtonTexture then
+    hooksecurefunc(ItemButtonMixin, "SetItemButtonTexture", ReleaseOverlayOnEmptySlot)
+end
+
+if type(SetItemButtonTexture) == "function" then
+    hooksecurefunc("SetItemButtonTexture", ReleaseOverlayOnEmptySlot)
+end
+
 -- 背包
 do
     local function ContainerFrameUpdateItems(frame)
