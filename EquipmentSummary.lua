@@ -253,6 +253,8 @@ local function ApplyStatIconAppearance(iconFrame, info)
 
     if info.type == "texture" then
         iconFrame.Icon:SetTexture(info.texture)
+        -- 图标素材是白色单色, 实际颜色由客户端按样式表里的 r/g/b 染色
+        iconFrame.Icon:SetVertexColor(info.r, info.g, info.b, 1)
         iconFrame.Icon:Show()
         iconFrame.Text:Hide()
     else
