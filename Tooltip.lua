@@ -135,6 +135,23 @@ local function IsTalentPending(guid)
     return true
 end
 
+-- 天赋从 10 级开始解锁, 更低等级的目标不可能有天赋点, 不必观察
+local MIN_TALENT_LEVEL = 10
+
+local function HasTalentUnlocked(unit)
+    if not unit then
+        return false
+    end
+
+    local level = UnitLevel(unit)
+    if level and level > 0 then
+        return level >= MIN_TALENT_LEVEL
+    end
+
+    -- 读不到等级(-1)时放行, 免得把看得见却读不到等级的目标当成低等级
+    return true
+end
+
 -- 往 tooltip 里加一行"标签: 数值", 返回右侧文字的引用
 -- 行号用加之前后的 NumLines 差值定位: 之后再有别的插件追加行也不会顶偏我们的下标
 local function AddStatLine(tooltip, label, text)
@@ -290,7 +307,7 @@ local function NeedsInspect(guid)
     if Module:GetConfig(CONFIG_ITEM_LEVEL) and not IsItemLevelFresh(guid) then
         return true
     end
-    return ShouldShowTalent() and not IsTalentFresh(guid)
+    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not IsTalentFresh(guid)
 end
 
 local function RequestInspect(guid)
@@ -407,7 +424,7 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
     if showItemLevel then
         tooltip.iioLevelLine = AddStatLine(tooltip, STAT_AVERAGE_ITEM_LEVEL..":", "...")
     end
-    if showTalent then
+    if showTalent and HasTalentUnlocked(unit) then
         tooltip.iioTalentLine = AddStatLine(tooltip, (TALENTS or "Talents")..":", "...")
     end
 
@@ -444,7 +461,7 @@ function Module:INSPECT_READY(guid)
         RefreshTooltipsForGuid(guid)
     end
 
-    if showTalent then
+    if showTalent and HasTalentUnlocked(unit) then
         CacheTalentPoints(guid, unit)
     end
 end
