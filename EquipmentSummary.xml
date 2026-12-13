@@ -5,12 +5,13 @@
     <Frame name="IIOEquipmentSummaryEntryStatIconTemplate" virtual="true">
         <Layers>
             <Layer level="ARTWORK">
+                <!-- 图标往里缩 1px: 该格铺满时最外一圈会和 Backdrop(edge.png) 画的边框重叠 -->
                 <Texture parentKey="Icon" alphaMode="BLEND">
                     <Anchors>
-                        <Anchor point="LEFT" relativeKey="$parent" relativePoint="LEFT" x="0"/>
-                        <Anchor point="RIGHT" relativeKey="$parent" relativePoint="RIGHT" x="0"/>
-                        <Anchor point="TOP" relativeKey="$parent" relativePoint="TOP" y="0"/>
-                        <Anchor point="BOTTOM" relativeKey="$parent" relativePoint="BOTTOM" y="0"/>
+                        <Anchor point="LEFT" relativeKey="$parent" relativePoint="LEFT" x="1"/>
+                        <Anchor point="RIGHT" relativeKey="$parent" relativePoint="RIGHT" x="-1"/>
+                        <Anchor point="TOP" relativeKey="$parent" relativePoint="TOP" y="-1"/>
+                        <Anchor point="BOTTOM" relativeKey="$parent" relativePoint="BOTTOM" y="1"/>
                     </Anchors>
                 </Texture>
                 <FontString parentKey="Text" inherits="GameTooltipText" justifyH="CENTER" justifyV="CENTER">
