@@ -1088,6 +1088,17 @@ local function GetSideTabs(frame)
     return nil
 end
 
+-- 标签栏只是用来避开横向遮挡, 它的顶端通常和面板顶端不在一条线上:
+-- 返回按面板顶部对齐所需的纵向补偿, 免得总览贴在标签栏顶端而不是窗口顶端
+local function GetTopDelta(tabs, panel)
+    local tabsTop = tabs.GetTop and tabs:GetTop()
+    local panelTop = panel and panel.GetTop and panel:GetTop()
+    if tabsTop and panelTop then
+        return panelTop - tabsTop
+    end
+    return 0
+end
+
 local function UpdateSummaryPoints()
     local characterRelative = CharacterFrame
     if CCS_TOAST then
@@ -1095,10 +1106,12 @@ local function UpdateSummaryPoints()
     end
 
     local anchorFrame, anchorPoint = characterRelative, "TOPRIGHT"
+    local anchorY = 0
     if Module.ANCHOR_TO_SIDE_TABS and not CCS_TOAST then
         local tabs = GetSideTabs(characterRelative)
         if tabs then
             anchorFrame, anchorPoint = tabs, "TOPRIGHT"
+            anchorY = GetTopDelta(tabs, characterRelative)
         end
     end
 
@@ -1117,14 +1130,14 @@ local function UpdateSummaryPoints()
 
         if PaperDollFrame:IsVisible() then
             IIOEquipmentSummaryInspectFrame:SetParent(PaperDollFrame)
-            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, 0)
+            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, anchorY)
         else
             IIOEquipmentSummaryInspectFrame:SetParent(InspectFrame)
 
             -- 观察面板同样有竖排标签栏, 锚在面板右上角会被挡住
             local inspectTabs = Module.ANCHOR_TO_SIDE_TABS and GetSideTabs(InspectFrame)
             if inspectTabs then
-                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", inspectTabs, "TOPRIGHT", 2, 0)
+                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", inspectTabs, "TOPRIGHT", 2, GetTopDelta(inspectTabs, InspectFrame))
             else
                 IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
             end
@@ -1134,7 +1147,7 @@ local function UpdateSummaryPoints()
         IIOEquipmentSummaryPlayerFrame:Show()
 
         IIOEquipmentSummaryPlayerFrame:SetParent(PaperDollFrame)
-        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, 0)
+        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, anchorY)
     else
         IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Hide()
