@@ -1646,6 +1646,18 @@ local settings = {
                     end
                 },
                 {
+                    -- 邮件列表
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.mail.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.mail.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.mail",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshMailOverlays()
+                    end
+                },
+                {
                     controlType = CONTROL_TYPE.SECTION_HEADER,
                     name = ADDONS,
                     require = function()

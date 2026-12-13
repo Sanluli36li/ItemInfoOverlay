@@ -528,8 +528,9 @@ end
 function Module:ReleaseOtherOverlays()
     local frames = {}
     for overlay in pool:EnumerateActive() do
-        -- 掉落拾取窗口有自己的开关, 不计入"其他"
-        if not overlay.type and not overlay.alwaysRefresh and overlay.frame and not IsButtonInFrame(overlay.frame, LootFrame) then
+        -- 掉落拾取窗口与邮件列表有自己的开关, 不计入"其他"
+        if not overlay.type and not overlay.alwaysRefresh and overlay.frame
+            and not IsButtonInFrame(overlay.frame, LootFrame) and not IsButtonInFrame(overlay.frame, InboxFrame) then
             frames[#frames + 1] = overlay.frame
         end
     end
@@ -742,7 +743,14 @@ hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, s
         return
     end
 
-    if not isLoot and not Module:GetConfig("frames.other") then
+    -- 邮件列表同理, 用 InboxFrame 归属区分 (打开邮件的附件按钮在 OpenMailFrame 下, 不会被算进来)
+    local isMail = IsButtonInFrame(button, _G.InboxFrame)
+    if isMail and not Module:GetConfig("frames.blizzard.mail") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not isMail and not Module:GetConfig("frames.other") then
         if button and button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -777,7 +785,14 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
         return
     end
 
-    if not isLoot and not Module:GetConfig("frames.other") then
+    -- 邮件列表同理
+    local isMail = IsButtonInFrame(button, _G.InboxFrame)
+    if isMail and not Module:GetConfig("frames.blizzard.mail") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not isMail and not Module:GetConfig("frames.other") then
         if button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -929,6 +944,52 @@ hooksecurefunc("MerchantFrameItem_UpdateQuality", function(button, link, isBound
         Utils.GetItemInfoOverlay(button.ItemButton, "Merchant"):SetItemFromLink(link)
     end
 end)
+
+-- 邮件列表: 邮件里的附件被收走后, InboxFrame_Update 只隐藏 IconBorder/IconOverlay,
+-- 不会重设品质, 浮层锚在按钮上不会跟着按钮一起消失, 所以每次刷新后按实际附件重新对齐
+do
+    local function SyncInboxOverlays()
+        local enabled = Module:GetConfig("frames.blizzard.mail")
+        local pageNum = InboxFrame and InboxFrame.pageNum or 1
+        local numItems = GetInboxNumItems and GetInboxNumItems() or 0
+        local perPage = INBOXITEMS_TO_DISPLAY or 7
+
+        for i = 1, perPage do
+            local button = _G["MailItem"..i.."Button"]
+            if button then
+                local index = (pageNum - 1) * perPage + i
+                local itemLink
+                if enabled and index <= numItems and button:IsShown() then
+                    -- 第一个附件就是列表图标上显示的那件物品
+                    if GetInboxItemLink then
+                        itemLink = GetInboxItemLink(index, 1)
+                    else
+                        itemLink = select(15, GetInboxHeaderInfo(index))
+                    end
+                end
+
+                if itemLink then
+                    Utils.GetItemInfoOverlay(button):SetItemFromLink(itemLink)
+                else
+                    Module:ReleaseItemInfoOverlay(button)
+                end
+            end
+        end
+    end
+
+    if InboxFrame_Update then
+        hooksecurefunc("InboxFrame_Update", SyncInboxOverlays)
+    end
+
+    -- 无限服(以及部分新版客户端)的收件箱是 mixin 实现, 走 InboxFrame:Update 而不是全局函数
+    if InboxFrame and InboxFrame.Update then
+        hooksecurefunc(InboxFrame, "Update", SyncInboxOverlays)
+    end
+
+    function Module:RefreshMailOverlays()
+        SyncInboxOverlays()
+    end
+end
 
 -- roll点框体: 掷骰弹窗复用 GroupLootFrame1..4, 开关切换时也要能立刻重画
 local function UpdateGroupLootFrames()
