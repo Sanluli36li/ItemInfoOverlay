@@ -37,6 +37,11 @@ local talentCacheCount = 0
 -- 正在补查天赋的目标: guid -> 截止时间, 只影响 "..." 与 N/A 的判定
 local talentPending = {}
 
+-- 悬停后还没发出观察请求的这段时间也要显示 "..." 而不是 N/A:
+-- 先闪一下 N/A 再跳成 "..." 会很突兀, 只要这个目标还能观察, 等待期就统一按"在等"处理
+-- guid -> 负责它的那次停留序列号 (同一目标可能被多个 tooltip 先后登记)
+local dwellPending = {}
+
 -- 同一时间只允许一个在途观察请求: 客户端只有一个"正在观察的目标"
 local pendingGuid, pendingTime
 
@@ -155,41 +160,31 @@ local function SetLineText(line, text)
     end
 end
 
--- "..." 用 Alpha 呼吸动画表示在等, 不用定时器反复改文本: 改文本会和游戏自己的行宽计算打架
+-- "..." 用逐帧补点表示在等: 三帧都是 3 个字符宽, 不会带得 tooltip 宽度来回抖
+-- (不用 Alpha 呼吸的原因: 单行淡入淡出在密集的 tooltip 里几乎看不出来)
+local PENDING_DOT_FRAMES = { ".  ", ".. ", "..." }
+local PENDING_DOT_INTERVAL = 0.35
+
 local function SetLinePending(line, pending)
     if not line then
         return
     end
 
     if pending then
-        if not line.iioPulse and line.CreateAnimationGroup then
-            local group = line:CreateAnimationGroup()
-            local fadeOut = group:CreateAnimation("Alpha")
-            fadeOut:SetFromAlpha(1)
-            fadeOut:SetToAlpha(0.3)
-            fadeOut:SetDuration(0.6)
-            fadeOut:SetSmoothing("IN_OUT")
-            fadeOut:SetOrder(1)
-
-            local fadeIn = group:CreateAnimation("Alpha")
-            fadeIn:SetFromAlpha(0.3)
-            fadeIn:SetToAlpha(1)
-            fadeIn:SetDuration(0.6)
-            fadeIn:SetSmoothing("IN_OUT")
-            fadeIn:SetOrder(2)
-
-            group:SetLooping("REPEAT")
-            line.iioPulse = group
+        if not line.iioDotTicker then
+            line.iioDotFrame = 1
+            line:SetText(PENDING_DOT_FRAMES[1])
+            line.iioDotTicker = C_Timer.NewTicker(PENDING_DOT_INTERVAL, function()
+                line.iioDotFrame = line.iioDotFrame % #PENDING_DOT_FRAMES + 1
+                line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
+            end)
+        else
+            -- 已经在转: 把刷新时被覆盖成 "..." 的文本拉回当前帧
+            line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
         end
-
-        if line.iioPulse and not line.iioPulse:IsPlaying() then
-            line.iioPulse:Play()
-        end
-    else
-        if line.iioPulse and line.iioPulse:IsPlaying() then
-            line.iioPulse:Stop()
-        end
-        line:SetAlpha(1)
+    elseif line.iioDotTicker then
+        line.iioDotTicker:Cancel()
+        line.iioDotTicker = nil
     end
 end
 
@@ -202,7 +197,8 @@ local function RefreshTooltip(tooltip)
     end
 
     local itemLevel = GetCachedItemLevel(guid)
-    local waiting = pendingGuid == guid
+    -- 停留等待期和请求在途都算"在等", 免得先闪一下 N/A
+    local waiting = pendingGuid == guid or dwellPending[guid] ~= nil
     if itemLevel then
         SetLineText(tooltip.iioLevelLine, itemLevel)
     elseif waiting then
@@ -340,24 +336,42 @@ end
 
 -- 停留确认: 鼠标还停在同一目标上, 才值得发观察请求
 local function ScheduleInspect(tooltip, guid)
+    -- 压根观察不了的目标 (超出距离 / 观察面板占着) 不要假装在等, 直接留 N/A
+    local unit = UnitTokenFromGUID(guid)
+    if not unit or not CanIssueInspect() or not CanInspect(unit) then
+        return
+    end
+
     dwellSerial = dwellSerial + 1
     local serial = dwellSerial
 
+    -- 从这一刻起就算"在等": 随后那次 RefreshTooltip 会直接显示 "...", 不必等请求真正发出去
+    dwellPending[guid] = serial
+
     C_Timer.After(DWELL_DELAY, function()
+        -- 只清自己登记的标记, 别把后来者的覆盖掉
+        if dwellPending[guid] == serial then
+            dwellPending[guid] = nil
+        end
+
         if serial ~= dwellSerial then
             -- 期间已经悬停了别的目标, 这一批作废
+            RefreshTooltipsForGuid(guid)
             return
         end
         if not tooltip:IsShown() or tooltip.iioGuid ~= guid then
+            RefreshTooltipsForGuid(guid)
             return
         end
 
         RequestInspect(guid)
+        -- 请求没发出去 (距离/在途/不需要) 时要把 "..." 收掉, 换成缓存值或 N/A
+        RefreshTooltipsForGuid(guid)
     end)
 end
 
 TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
-    -- tooltip 是复用的: 先停掉上一批行的呼吸动画并清引用, 免得刷新或动画打到别人的行上
+    -- tooltip 是复用的: 先停掉上一批行的补点动画并清引用, 免得刷新或动画打到别人的行上
     SetLinePending(tooltip.iioLevelLine, false)
     SetLinePending(tooltip.iioTalentLine, false)
     tooltip.iioGuid = nil
@@ -382,6 +396,10 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
         tooltip:HookScript("OnHide", function(self)
             SetLinePending(self.iioLevelLine, false)
             SetLinePending(self.iioTalentLine, false)
+            -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
+            if self.iioGuid and dwellPending[self.iioGuid] then
+                dwellPending[self.iioGuid] = nil
+            end
         end)
     end
 
@@ -393,11 +411,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
         tooltip.iioTalentLine = AddStatLine(tooltip, (TALENTS or "Talents")..":", "...")
     end
 
-    RefreshTooltip(tooltip)
-
+    -- 先登记"在等"再刷新: 等待期一上来就是 "...", 不会先闪一下 N/A
     if NeedsInspect(guid) then
         ScheduleInspect(tooltip, guid)
     end
+
+    RefreshTooltip(tooltip)
 end)
 
 function Module:INSPECT_READY(guid)
