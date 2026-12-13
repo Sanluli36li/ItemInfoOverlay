@@ -55,13 +55,8 @@ Module.STAT_DEF = { percentColumn = false, rows = {} }
 
 -- 属性图标每一格支持多个属性: 每项是一个属性键数组, 按顺序取第一个有值的显示
 -- 数组下标对应 StatIcon1..4, 由版本文件覆盖; 写成单个字符串表示这一格只认这个属性
--- 正式服的四项各只有一个属性, 无限服可以把多属性塞进同一格来压缩宽度
-Module.STAT_ICON_DEFS = {
-    { "ITEM_MOD_CRIT_RATING_SHORT" },
-    { "ITEM_MOD_HASTE_RATING_SHORT" },
-    { "ITEM_MOD_MASTERY_RATING_SHORT" },
-    { "ITEM_MOD_VERSATILITY" },
-}
+-- 空表默认, 由 Mainline/Forever 的补充文件填入本版本的四格定义
+Module.STAT_ICON_DEFS = {}
 
 -- 正式服独有的能力, 由 Mainline/EquipmentSummary.lua 打开
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
@@ -106,11 +101,8 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
     return table.concat(labels, "\n"), table.concat(values, "\n"), table.concat(percents, "\n")
 end
 
-local ITEM_UPGRADE_WIDTH_TEXT = {
-    [1] = L["color.itemLevel.itemUpgrade.myth"].." 6/6",
-    [2] = L["color.itemLevel.itemUpgrade.myth"],
-    [3] = "6/6",
-}
+-- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Mainline/EquipmentSummary.lua 填
+Module.ITEM_UPGRADE_WIDTH_TEXT = {}
 
 -- 属性图标样式: 每个样式是一张 属性键 -> 图标外观 的映射表
 -- 哪一格显示哪个属性由 Module.STAT_ICON_DEFS 决定, 样式表只管"这个属性长什么样"
@@ -423,10 +415,11 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
         if itemUpgradeWidth == 0 then
             local temp = self.ItemUpgrade:GetText()
+            local upgradeWidthText = Module.ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)] or ""
             if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_REMOVE_BRACKETS) then
-                self.ItemUpgrade:SetText(ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)])
+                self.ItemUpgrade:SetText(upgradeWidthText)
             else
-                self.ItemUpgrade:SetText("["..ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)].."]")
+                self.ItemUpgrade:SetText("["..upgradeWidthText.."]")
             end
             itemUpgradeWidth = self.ItemUpgrade:GetUnboundedStringWidth()
             self.ItemUpgrade:SetText(temp)

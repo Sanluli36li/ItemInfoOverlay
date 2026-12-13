@@ -18,10 +18,9 @@ local function requireItemSockets()
     return ItemInfoOverlay.HasItemSockets
 end
 
--- 三系天赋点行只在实现了 GetTalentPointText 的版本模块 (无限服) 里存在
+-- 三系天赋点行只在能读天赋树的版本 (无限服) 里存在, 由 Forever 的版本模块打开
 local function requireTalentPoints()
-    local Utils = ItemInfoOverlay:GetModule("utils")
-    return Utils ~= nil and Utils.GetTalentPointText ~= nil
+    return ItemInfoOverlay.HasTalentPoints
 end
 
 local POINTS = {

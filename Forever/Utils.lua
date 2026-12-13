@@ -2,6 +2,9 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
 
+-- 本版本能读三系天赋树已用点数 (见下面的 GetTalentPointText), 天赋行与相关设置项据此开放
+ItemInfoOverlay.HasTalentPoints = true
+
 Utils.EquipLocCanEnchant = {
     INVTYPE_HEAD = true,            -- 头部
     INVTYPE_NECK = true,            -- 颈部

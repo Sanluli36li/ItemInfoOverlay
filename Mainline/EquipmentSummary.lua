@@ -40,3 +40,18 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_CR_AVOIDANCE_SHORT", color = "ff007fff", optional = true, pctFormat = FormatPercent, pctColor = "ff007fff" },
     },
 }
+
+-- 属性图标: 正式服的单件装备最多带 爆击/急速/精通/全能 中的四种, 一格一种, 不合并
+Module.STAT_ICON_DEFS = {
+    { "ITEM_MOD_CRIT_RATING_SHORT" },
+    { "ITEM_MOD_HASTE_RATING_SHORT" },
+    { "ITEM_MOD_MASTERY_RATING_SHORT" },
+    { "ITEM_MOD_VERSATILITY" },
+}
+
+-- 升级轨道列测宽用的文本, 按 CONFIG_ITEM_UPGRADE_TRACK_STYLE 的三种样式排列 (神话 6/6)
+Module.ITEM_UPGRADE_WIDTH_TEXT = {
+    [1] = L["color.itemLevel.itemUpgrade.myth"].." 6/6",
+    [2] = L["color.itemLevel.itemUpgrade.myth"],
+    [3] = "6/6",
+}

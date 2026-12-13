@@ -19,6 +19,9 @@ AddOn.IsMainlineClient = WOW_PROJECT_ID == PROJECT_MAINLINE
 -- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
 AddOn.HasItemSockets = not (AddOn.IsForever or WOW_PROJECT_ID == PROJECT_CLASSIC)
 
+-- 三系天赋点 (无限服的专精要靠它推断): 由实现了 GetTalentPointText 的版本模块打开
+AddOn.HasTalentPoints = false
+
 local ModuleOrder = {}	-- 模块创建顺序 (即文件加载顺序), 保证遍历顺序稳定
 
 local ADDON_DATABASE = ADDON_NAME.."DB"
