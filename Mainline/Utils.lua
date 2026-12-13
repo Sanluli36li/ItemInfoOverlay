@@ -168,7 +168,13 @@ end
 --- 属性递减计算
 --------------------
 
-local COMBAT_RATING_DECREASING = {  -- 递减曲线: 爆击, 急速, 精通, 全能
+-- 正式服的副属性递减: 装备上给出的属性值按等级先线性换算成"理论百分比", 再按下列分段打折,
+-- 面板/鼠标提示显示的是打折后的百分比。每行是 { 阈值, 该阈值处的实际百分比, 该段斜率 }:
+--   实际% = 该阈值实际% + (理论% - 阈值) × 斜率
+-- 表从高阈值往低阈值排, 查表时命中第一个"理论% > 阈值"的行就是它所在的段。
+-- 爆击 / 急速 / 精通 / 全能 共用这一套: <30% 不打折, 30~40% 打9折, 40~50% 8折,
+-- 50~60% 7折, 60~80% 6折, 80~200% 5折, 超过 200% 不再增长(斜率 0, 封顶 126%)
+local COMBAT_RATING_DECREASING = {
     { 200, 126, 0 },
     { 80, 66, 0.5 },
     { 60, 54, 0.6 },
@@ -177,13 +183,16 @@ local COMBAT_RATING_DECREASING = {  -- 递减曲线: 爆击, 急速, 精通, 全
     { 30, 30, 0.9 },
 }
 
-local COMBAT_RATING_DECREASING2 = { -- 递减曲线: 加速, 吸血, 闪避
+-- 第三属性(加速 / 吸血 / 闪避)的递减曲线: 阈值更低、打折更早,
+-- <10% 不打折, 10~15% 8折, 15~20% 6折, 20~100% 4折, 超过 100% 不再增长(封顶 49%)
+local COMBAT_RATING_DECREASING2 = {
     {100, 49, 0},
     {20, 17, 0.4},
     {15, 14, 0.6},
     {10, 10, 0.8},
 }
 
+-- 属性键 -> { 客户端换算用的属性常量, 所用递减曲线 }; 没有递减曲线的属性按理论值直接显示
 local COMBAT_RATINGS = {
     ITEM_MOD_CRIT_RATING_SHORT = { CR_CRIT_SPELL, COMBAT_RATING_DECREASING },
     ITEM_MOD_HASTE_RATING_SHORT = { CR_HASTE_SPELL, COMBAT_RATING_DECREASING },
@@ -205,7 +214,7 @@ function Utils.UpdateCombatStatsRatings()
     statsRatings[UnitLevel("player")] = {}
 
     for i, stat in pairs(COMBAT_RATINGS) do
-        -- 1 点评级能换多少百分比, 取倒数即 1% 所需的评级点数
+        -- 1 点属性能换多少百分比, 取倒数即 1% 所需的属性点数
         statsRatings[UnitLevel("player")][i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
     end
 end
@@ -228,17 +237,22 @@ function Utils.CalculateStatsRatings(stat, statNum, level)
     end
 
     if statNum and statNum > 0 and statsRatings and statsRatings[level] and statsRatings[level][stat] then
+        -- 属性值 -> 理论百分比 (1 点属性换多少百分比, 其倒数就是 1% 需要的点数)
         local bonus = statNum / statsRatings[level][stat]
-        -- 递减计算
+        -- 再按递减曲线折算成面板上的实际百分比
         local decreasing = COMBAT_RATINGS[stat] and COMBAT_RATINGS[stat][2]
         if decreasing then
+            -- 从最高阈值往下找第一个跨过的段, 该段内按固定斜率线性折算
             for i, data in ipairs(decreasing) do
                 if bonus > data[1] then
+                    -- 返回两个值: 递减后的实际百分比, 以及未递减的理论百分比
+                    -- (第二个值只在这一段返回, 调用方拿它判断"是否已被递减", 用来把百分比标黄)
                     return (bonus - data[1]) * data[3] + data[2], bonus
                 end
             end
         end
 
+        -- 没跨过任何阈值: 全额生效
         return bonus
     end
 end
@@ -258,7 +272,9 @@ local SOCKET_SETTING_ITEMS = {
     [257535] = {257535, "pvp"},         -- 星河珠宝师的底座(PvP)
 }
 
--- 物品插槽最大数量
+-- 物品插槽最大数量, 每行: { 最大孔数, 普通装备的加孔物品, PvP 装备的加孔物品 }
+-- 普通加孔物品写明"无法对PvP装备使用", 所以 PvP 装备只能用第三位的 PvP 版;
+-- 第三位为 false 表示该部位没有 PvP 版可用, 即 PvP 装备加不了孔
 local EQUIP_LOC_MAX_SOCKETS = {
     expansion = {   -- 资料片中添加插槽的物品
         [LE_EXPANSION_DRAGONFLIGHT] = {
@@ -308,6 +324,10 @@ local function isPvpItem(itemLink, pvpItemLevel)
     return true
 end
 
+-- 自暗影国度起, 打孔变成"用打孔器给某个部位加孔", 一件装备还能加几个孔既没有 API 可查,
+-- 也不体现在物品链接里 (链接只记录已经插上的宝石), 所以只能靠上面这张内建数据库,
+-- 按 资料片/赛季 + 部位 匹配。返回值: 能加的孔数, 以及这些孔要用哪个打孔物品;
+-- 装备自带的插槽不在这里统计。
 function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
     local itemEquipLoc, _, _, _, _, _, expansionID = select(9, C_Item.GetItemInfo(itemLink))
     local seasonID = C_SeasonInfo.GetCurrentDisplaySeasonID()
@@ -322,8 +342,10 @@ function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
     if maxSocketInfo then
         if isPvpItem(itemLink, pvpItemLevel) then
             if maxSocketInfo[3] == false then
+                -- 没有 PvP 版加孔物品, PvP 装备不能加孔
                 return 0
             else
+                -- 第二返回值: 这个孔要用哪个物品来打
                 return maxSocketInfo[1], maxSocketInfo[3] or maxSocketInfo[2]
             end
         else

@@ -7,7 +7,7 @@ Module.HAS_ITEM_UPGRADE_TRACK = true
 Module.HAS_PVP_ITEM_LEVEL = true
 Module.HAS_MASTERY_COEFFICIENT = true
 
--- 百分比列的三种口径
+-- 百分比列格式
 local function FormatPercent(bonus)
     return format("%.1f%%", bonus)
 end

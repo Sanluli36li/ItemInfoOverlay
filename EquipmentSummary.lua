@@ -84,11 +84,13 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 labels[#labels + 1] = "    "..label..": "
                 values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
 
-                -- 百分比列依赖正式服的装等-属性换算曲线 (无限服没有, 见 Mainline/Utils.lua)
+                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Mainline/Utils.lua)
                 local percentText = ""
                 if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
+                    -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
                     local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
                     if bonus then
+                        -- 标色优先级: 被递减 → 黄; 否则用该行指定色 (如三属性的蓝) → 绿
                         local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
                         percentText = format(" |c%s%s|r", color, row.pctFormat(bonus, ctx))
                     end
@@ -777,6 +779,9 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         local itemSetsBonus = {}
         local itemUnique = {}
 
+        -- 装等合计: 分子按"栏位"累加, 分母固定为栏位总数 (见函数末尾的除法)。
+        -- 暴雪平均装等规则: 空栏位按 0 计入, 不会因为少穿一件就把平均值抬上去;
+        -- 双手武器占两个栏位, 因此它的装等要算两份 (由下面 16/17 空槽的补位逻辑补第二份)
         local totalItemLevel, totalPvpItemLevel = 0, 0
         local hasEnchantNum, maxEnchantNum = 0, 0
         local gemNum, socketNum = 0, 0
@@ -799,6 +804,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
                 if itemLevel then
+                    -- 每件装备在自己的栏位里只累加一次, 双手武器的第二份交给下面的补位逻辑
                     totalItemLevel = totalItemLevel + itemLevel
                     totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                 end
@@ -903,16 +909,22 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
             else
+                -- 主手/副手栏位 (16/17) 为空时: 双手武器和远程武器会独占这两个栏位,
+                -- 于是另一栏必定是空的, 去对侧栏位确认拿到的是一件"占两栏"的武器,
+                -- 再把它的装等补记一次 —— 暴雪的平均装等同样把双手武器按主手+副手两件计算,
+                -- 分母保持"栏位数"不变才能和游戏内的平均值对上
                 if i == 16 or i == 17 then
-                    link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)
+                    link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)   -- 当前是副手就看主手, 反之亦然
                     if link then
                         RefreshOnItemLoad(self, link)
 
                         local loc = select(9, C_Item.GetItemInfo(link))
                         if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
+                            -- 装等取主手栏位(16)的提示数据: 当前槽是空的, 提示里没有可用数值
                             local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))
 
                             if itemLevel then
+                                -- 补上"另一只手"那一份
                                 totalItemLevel = totalItemLevel + itemLevel
                                 totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                             end
@@ -923,13 +935,15 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             end
         end
 
+        -- 分母是栏位总数 (含空栏位, Forever 多一个圣物/远程栏就多一格):
+        -- 空栏位按 0 计入, 所以缺件会拉低平均值, 与暴雪的平均装等一致;
+        -- 双手武器在上面已补成两份, 分子正好对应"每栏一件"
         self:RefreshItemLevelAndSpec(totalItemLevel / #EQUIPMENT_SLOTS, totalPvpItemLevel / #EQUIPMENT_SLOTS)
 
         local text = ""
 
         if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
             text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
-            -- 附魔: 物品类别 8 的名称在无限客户端是 "Generic (OBSOLETE)", 改用全局字符串 ENCHANTS
             ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
 
             if ItemInfoOverlay.HasItemSockets then

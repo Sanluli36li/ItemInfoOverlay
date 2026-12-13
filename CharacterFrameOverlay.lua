@@ -520,6 +520,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
     if ItemInfoOverlay.HasItemSockets and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
+        -- 固定扫 3 个: 物品链接里只有 gemID1~gemID3 有效 (gemID4 客户端不使用),
+        -- 一件装备最多 3 个孔, 界面上的 GemSocket1~3 也是固定三个
         local gemIDs = Utils.GetItemGemIDs(itemLink)
         for i = 1, 3 do
             if self["GemSocket"..i] then
