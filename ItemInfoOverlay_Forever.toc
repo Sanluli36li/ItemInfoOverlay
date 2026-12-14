@@ -23,20 +23,20 @@
 
 Libs\libs.xml
 
-Core.lua
+Shared\Core.lua
 Compat\Compat.lua
-Utils.lua
-Forever\Utils.lua
+Shared\Utils.lua
+Flavors\Forever\Utils.lua
 
 Locales\locales.xml
-Settings.xml
+Shared\Settings.xml
 
-ItemInfoOverlay.xml
-Forever\ItemInfoOverlay.lua
-CharacterFrameOverlay.xml
-Forever\CharacterFrameOverlay.lua
-EquipmentSummary.xml
-Forever\EquipmentSummary.lua
+Shared\ItemInfoOverlay.xml
+Flavors\Forever\ItemInfoOverlay.lua
+Shared\CharacterFrameOverlay.xml
+Flavors\Forever\CharacterFrameOverlay.lua
+Shared\EquipmentSummary.xml
+Flavors\Forever\EquipmentSummary.lua
 
-ChatLink.lua
-Tooltip.lua
+Shared\ChatLink.lua
+Shared\Tooltip.lua

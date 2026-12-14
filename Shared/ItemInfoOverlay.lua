@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("itemInfoOverlay")
+local Compat = ItemInfoOverlay.Compat
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 local SharedMedia = LibStub("LibSharedMedia-3.0")
@@ -153,17 +154,17 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
     local type, metaData, id, name = Utils.GetLinkTypeAndID(itemLink)
 
-    -- 史诗钥石判定: 怀旧服没有 C_Item.IsItemKeystoneByID, 只有同名全局别名
-    local IsKeystoneByID = C_Item.IsItemKeystoneByID or _G.IsItemKeystoneByID
+    -- 史诗钥石判定: 怀旧服没有 C_Item.IsItemKeystoneByID, 只有同名全局别名 (由 Compat 统一解析)
+    local IsKeystoneByID = Compat.API.IsItemKeystoneByID
 
     if type == "item" then
         local itemName, _, itemQuality, _, _, itemType, itemSubType,
         itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-        expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
+        expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
 
         dataReady = itemName ~= nil
         -- 装饰品标记: 怀旧服没有 C_Item.IsCosmeticItem, 退回全局别名 (可能有也可能没有)
-        local IsCosmeticItem = C_Item.IsCosmeticItem or _G.IsCosmeticItem
+        local IsCosmeticItem = Compat.API.IsCosmeticItem
         isCosmetic = IsCosmeticItem and IsCosmeticItem(itemLink)
 
         local bonding, spellKnown
@@ -234,10 +235,11 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
             local itemID, mapID, level, affix1, affix2, affix3, affix4 = strsplit(":", metaData)
             local r, g, b = 1, 1, 1
 
+            local GetKeystoneLevelRarityColor = Compat.API.GetKeystoneLevelRarityColor
             if ItemInfoOverlay:GetConfig("color.itemLevel")  == 1 then
                 r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
-            elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor then
-                r, g, b = C_ChallengeMode.GetKeystoneLevelRarityColor(level):GetRGB()
+            elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and GetKeystoneLevelRarityColor then
+                r, g, b = GetKeystoneLevelRarityColor(level):GetRGB()
             end
 
             itemLevelText = format("|cff%02x%02x%02x+%d|r", r * 255, g * 255, b * 255, level)
@@ -267,10 +269,11 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
         local itemID, mapID, level, affix1, affix2, affix3, affix4 = strsplit(":", metaData)
         local r, g, b = 1, 1, 1
 
+        local GetKeystoneLevelRarityColor = Compat.API.GetKeystoneLevelRarityColor
         if ItemInfoOverlay:GetConfig("color.itemLevel")  == 1 then
             r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
-        elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor then
-            r, g, b = C_ChallengeMode.GetKeystoneLevelRarityColor(level):GetRGB()
+        elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and GetKeystoneLevelRarityColor then
+            r, g, b = GetKeystoneLevelRarityColor(level):GetRGB()
         end
 
         itemLevelText = format("|cff%02x%02x%02x+%d|r", r * 255, g * 255, b * 255, level)
@@ -284,7 +287,10 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
         if ItemInfoOverlay:GetConfig("color.itemLevel")  == 1 then
             r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
         elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 then
-            r, g, b = C_Item.GetItemQualityColor(breedQuality)
+            local GetItemQualityColor = Compat.API.GetItemQualityColor
+            if GetItemQualityColor then
+                r, g, b = GetItemQualityColor(breedQuality)
+            end
         end
 
         if speciesID then
@@ -370,7 +376,8 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.itemLink = nil
 
     if itemLocation and itemLocation:IsValid() then
-        local itemLink = C_Item.GetItemLink(itemLocation)
+        local GetItemLink = Compat.API.GetItemLink
+        local itemLink = GetItemLink and GetItemLink(itemLocation)
 
         -- 性能优化: 同一链接的显示结果不会变化, 跳过重复的提示生成与计算
         -- (读条后背包/银行批量重绘、BAG_UPDATE批量触发等场景下,
@@ -382,15 +389,16 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         local tooltipInfo
+        local GetBagItemTooltipInfo = Compat.API.GetBagItemTooltipInfo
+        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+        local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
         -- 怀旧服没有 C_TooltipInfo, 拿不到提示数据时由下面走装等兜底
-        if C_TooltipInfo then
-            if itemLocation:IsBagAndSlot() then
-                tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
-            elseif itemLocation:IsEquipmentSlot() then
-                tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
-            else
-                tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
-            end
+        if itemLocation:IsBagAndSlot() and GetBagItemTooltipInfo then
+            tooltipInfo = GetBagItemTooltipInfo(itemLocation:GetBagAndSlot())
+        elseif itemLocation:IsEquipmentSlot() and GetInventoryItemTooltipInfo then
+            tooltipInfo = GetInventoryItemTooltipInfo("player", itemLocation:GetEquipmentSlot())
+        elseif GetHyperlinkTooltipInfo and itemLink then
+            tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -419,7 +427,8 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
             return
         end
 
-        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
+        local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
+        local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
         if not itemLevel then
@@ -565,8 +574,15 @@ function Module:RefreshOnItemLoad(overlay, itemLink)
         return
     end
 
-    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
-    if not itemID or itemID <= 0 or C_Item.IsItemDataCachedByID(itemID) then
+    local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
+    local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
+    if not (GetItemIDForItemInfo and IsItemDataCachedByID) then
+        overlay.loadingLink = nil
+        return
+    end
+
+    local itemID = GetItemIDForItemInfo(itemLink)
+    if not itemID or itemID <= 0 or IsItemDataCachedByID(itemID) then
         overlay.loadingLink = nil
         return
     end
@@ -584,7 +600,7 @@ function Module:RefreshOnItemLoad(overlay, itemLink)
         end
         overlay.loadingLink = nil
 
-        if not C_Item.IsItemDataCachedByID(itemID) then
+        if not IsItemDataCachedByID(itemID) then
             return
         end
 
@@ -626,7 +642,11 @@ do
                 -- 实时背包/银行按钮: 通过物品GUID确认位置有效后, 使用位置获取更准确的绑定信息
                 -- (缓存的其他角色银行按钮没有guid, 不会走到这里)
                 itemLocation = ItemLocation:CreateFromBagAndSlot(button:GetBagID(), button:GetID())
-                if not (itemLocation:IsValid() and C_Item.DoesItemExist(itemLocation) and C_Item.GetItemGUID(itemLocation) == button.BGR.guid) then
+                local DoesItemExist = Compat.API.DoesItemExist
+                local GetItemGUID = Compat.API.GetItemGUID
+                if not (DoesItemExist and GetItemGUID
+                    and itemLocation:IsValid() and DoesItemExist(itemLocation)
+                    and GetItemGUID(itemLocation) == button.BGR.guid) then
                     itemLocation = nil
                 end
             end
@@ -1066,7 +1086,8 @@ local function UpdateGroupLootFrames()
                 -- 怀旧服没有 GetLootRollItemLink, 取不到链接就跳过
                 local itemLink = GetLootRollItemLink and GetLootRollItemLink(frame.rollID)
                 if itemLink then
-                    local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetLootRollItem(frame.rollID)
+                    local GetLootRollItemTooltipInfo = Compat.API.GetLootRollItemTooltipInfo
+                    local tooltipInfo = GetLootRollItemTooltipInfo and GetLootRollItemTooltipInfo(frame.rollID)
                     local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
                     Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemData(itemLink, tooltipInfo, itemLevel)
                 end

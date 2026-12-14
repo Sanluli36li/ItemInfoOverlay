@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
+local Compat = ItemInfoOverlay.Compat
 
 Utils.EquipLocCanEnchant = {
     INVTYPE_HEAD = {120, 999},      -- 头部 (至暗之夜 120+)
@@ -29,15 +30,20 @@ Utils.EquipLocCanEnchant = {
 local issecretvalue = issecretvalue or function() return false end
 
 function Utils.GetSpecNameAndIcon(unit)
+    local GetSpecialization = Compat.API.GetSpecialization
+    local GetSpecializationInfo = Compat.API.GetSpecializationInfo
+    local GetInspectSpecialization = Compat.API.GetInspectSpecialization
+    local GetSpecializationInfoByID = Compat.API.GetSpecializationInfoByID
+
     if unit == "player" then
-        local specIndex = C_SpecializationInfo.GetSpecialization()
-        if specIndex then
-            local _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
+        local specIndex = GetSpecialization and GetSpecialization()
+        if specIndex and GetSpecializationInfo then
+            local _, specName, _, specIcon = GetSpecializationInfo(specIndex)
             return specName, specIcon
         end
     else
-        local specID = C_SpecializationInfo.GetInspectSpecialization(unit)
-        if specID and not issecretvalue(specID) and specID ~= 0 then
+        local specID = GetInspectSpecialization and GetInspectSpecialization(unit)
+        if specID and not issecretvalue(specID) and specID ~= 0 and GetSpecializationInfoByID then
             local _, specName, _, specIcon = GetSpecializationInfoByID(specID)
             return specName, specIcon
         end
@@ -74,10 +80,11 @@ local function IsLegacyTrackIgnored(itemUpgradeInfo)
 end
 
 local function IsLegacyBonusIgnored(bonusInfo)
+    local GetCurrentDisplaySeasonID = Compat.API.GetCurrentDisplaySeasonID
     return ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.ignoreLegacy")
         and bonusInfo.season
-        and C_SeasonInfo and C_SeasonInfo.GetCurrentDisplaySeasonID
-        and bonusInfo.season < C_SeasonInfo.GetCurrentDisplaySeasonID()
+        and GetCurrentDisplaySeasonID
+        and bonusInfo.season < GetCurrentDisplaySeasonID()
 end
 
 -- 装备: 优先问客户端, 拿不到再按 BonusID 判断
@@ -85,7 +92,8 @@ local function GetEquippableTrackStringID(itemLink)
     local itemUpgradeInfo = itemUpgradeInfoCache[itemLink]
     if itemUpgradeInfo == nil then
         -- 怀旧服没有 C_Item.GetItemUpgradeInfo, 缓存成 false 免得每次都重查
-        itemUpgradeInfo = C_Item.GetItemUpgradeInfo and C_Item.GetItemUpgradeInfo(itemLink)
+        local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
+        itemUpgradeInfo = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
         itemUpgradeInfoCache[itemLink] = itemUpgradeInfo or false
     end
 
@@ -111,7 +119,8 @@ end
 
 -- 珍玩 / 套装兑换物: 按鼠标提示里的难度行推断
 local function GetTokenTrackStringID(itemLink)
-    local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
+    local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
+    local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
     local line = tooltipInfo and tooltipInfo.lines and tooltipInfo.lines[2]
     if not line then
         return nil
@@ -137,7 +146,8 @@ function Utils.GetItemUpgradeTrackColor(info, r, g, b)
     end
 
     local trackStringID
-    if C_Item.IsEquippableItem(info.itemLink) then
+    local IsEquippableItem = Compat.API.IsEquippableItem
+    if IsEquippableItem and IsEquippableItem(info.itemLink) then
         trackStringID = GetEquippableTrackStringID(info.itemLink)
     elseif (Enum.ItemReagentSubclass and info.classID == Enum.ItemClass.Reagent and info.subclassID == Enum.ItemReagentSubclass.ContextToken)
         or (Enum.ItemMiscellaneousSubclass and info.classID == Enum.ItemClass.Miscellaneous and info.subclassID == Enum.ItemMiscellaneousSubclass.Junk and info.itemQuality >= Enum.ItemQuality.Epic) then
@@ -160,7 +170,10 @@ function Utils.GetItemUpgradeTrackColor(info, r, g, b)
     -- 传家宝/神器/传说物品 通常拥有其特殊的升级方式
     -- 当默认使用固定颜色时, 这些物品以品质染色以凸显其特殊的升级模式
     if ItemInfoOverlay:GetConfig("color.itemLevel") == 1 and info.itemQuality and info.itemQuality >= 5 then
-        r, g, b = C_Item.GetItemQualityColor(info.itemQuality)
+        local GetItemQualityColor = Compat.API.GetItemQualityColor
+        if GetItemQualityColor then
+            r, g, b = GetItemQualityColor(info.itemQuality)
+        end
     end
 
     return r, g, b
@@ -317,7 +330,7 @@ local function isPvpItem(itemLink, pvpItemLevel)
         return false
     end
 
-    local itemEquipLoc, _, _, _, _, _, _, setID= select(9, C_Item.GetItemInfo(itemLink))
+    local itemEquipLoc, _, _, _, _, _, _, setID= select(9, Compat.API.GetItemInfo(itemLink))
 
     if setID and (itemEquipLoc == "INVTYPE_HEAD"
     or itemEquipLoc == "INVTYPE_SHOULDER"
@@ -336,8 +349,9 @@ end
 -- 按 资料片/赛季 + 部位 匹配。返回值: 能加的孔数, 以及这些孔要用哪个打孔物品;
 -- 装备自带的插槽不在这里统计。
 function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
-    local itemEquipLoc, _, _, _, _, _, expansionID = select(9, C_Item.GetItemInfo(itemLink))
-    local seasonID = C_SeasonInfo and C_SeasonInfo.GetCurrentDisplaySeasonID and C_SeasonInfo.GetCurrentDisplaySeasonID()
+    local itemEquipLoc, _, _, _, _, _, expansionID = select(9, Compat.API.GetItemInfo(itemLink))
+    local GetCurrentDisplaySeasonID = Compat.API.GetCurrentDisplaySeasonID
+    local seasonID = GetCurrentDisplaySeasonID and GetCurrentDisplaySeasonID()
     local maxSocketInfo
 
     if seasonID and EQUIP_LOC_MAX_SOCKETS.season[seasonID] and EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc] and itemLevel >= EQUIP_LOC_MAX_SOCKETS.season[seasonID].minItemLevel then

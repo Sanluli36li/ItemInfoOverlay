@@ -51,6 +51,12 @@ local API_DEFS = {
 	{ "GetItemSetItems",           { "C_LootJournal.GetItemSetItems" } },
 	{ "GetToyInfo",                { "C_ToyBox.GetToyInfo" } },
 
+	-- 提示数据 (怀旧服没有 C_TooltipInfo, 全部为 nil)
+	{ "GetBagItemTooltipInfo",     { "C_TooltipInfo.GetBagItem" } },
+	{ "GetInventoryItemTooltipInfo", { "C_TooltipInfo.GetInventoryItem" } },
+	{ "GetHyperlinkTooltipInfo",   { "C_TooltipInfo.GetHyperlink" } },
+	{ "GetLootRollItemTooltipInfo", { "C_TooltipInfo.GetLootRollItem" } },
+
 	-- 专精 / 职业
 	{ "GetSpecialization",         { "C_SpecializationInfo.GetSpecialization", "GetSpecialization" } },
 	{ "GetSpecializationInfo",     { "C_SpecializationInfo.GetSpecializationInfo", "GetSpecializationInfo" } },
@@ -163,6 +169,8 @@ local function ComputeCaps()
 	return {
 		IS_MAINLINE = isMainline,
 		IS_FOREVER = ItemInfoOverlay.IsForever,
+		-- MoP Classic 的 WOW_PROJECT_ID 是 19, 与经典旧世、无限、正式服都不同
+		IS_MISTS = WOW_PROJECT_ID == 19,
 
 		-- 数据来源
 		HAS_TOOLTIP_INFO = type(tooltipInfo) == "table" and type(tooltipInfo.GetInventoryItem) == "function",

@@ -2,6 +2,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("characterFrame")
 local Utils = ItemInfoOverlay:GetModule("utils")
+local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
 
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
@@ -54,7 +55,7 @@ local EQUIPMENT_SLOTS = {
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
 
--- 版本差异由 Mainline/CharacterFrameOverlay.lua 与 Forever/CharacterFrameOverlay.lua 覆盖:
+-- 版本差异由 Flavors/Mainline/CharacterFrameOverlay.lua 与 Flavors/Forever/CharacterFrameOverlay.lua 覆盖:
 -- 槽位表可以直接增改条目, 其余能力用下面的开关.
 Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
 
@@ -391,8 +392,10 @@ end
 -- 把宝石图标落到孔位上 (宝石数据已就绪时调用)
 -- 拿不到宝石数据时 (如无限) 按空插槽样式处理
 local function ApplyGemIcon(socketIcon, itemLink, socketIndex, gemID)
-    local _, gemLink = C_Item.GetItemGem(itemLink, socketIndex)
-    local gemIcon = gemLink and select(10, C_Item.GetItemInfo(gemLink))
+    local GetItemGem = Compat.API.GetItemGem
+    local gemLink = GetItemGem and select(2, GetItemGem(itemLink, socketIndex))
+    local GetItemInfo = Compat.API.GetItemInfo
+    local gemIcon = gemLink and GetItemInfo and select(10, GetItemInfo(gemLink))
 
     if not gemIcon then
         -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
@@ -406,8 +409,9 @@ local function ApplyGemIcon(socketIcon, itemLink, socketIndex, gemID)
     end
 
     local professionQuality
-    if C_TradeSkillUI and C_TradeSkillUI.GetItemReagentQualityInfo then
-        professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
+    local GetItemReagentQualityInfo = Compat.API.GetItemReagentQualityInfo
+    if GetItemReagentQualityInfo then
+        professionQuality = GetItemReagentQualityInfo(gemID)
     end
 
     socketIcon:SetNormalTexture(gemIcon)
@@ -432,7 +436,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
 
     local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType,
     itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-    expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
+    expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
 
     local itemEnchant, itemEnchantQuality
     local itemGemSocketCount = 0
@@ -539,7 +543,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                 socketIcon.gemLink, socketIcon.socketText, socketIcon.addSocketItemLink, socketIcon.socketMaxSockets = nil, nil, nil, nil
 
                 if gemID then
-                    if C_Item.IsItemDataCachedByID(gemID) then
+                    local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
+                    if IsItemDataCachedByID and IsItemDataCachedByID(gemID) then
                         -- 宝石数据已就绪: 直接落图标, 不必为每个孔位创建 Item 与加载回调
                         ApplyGemIcon(socketIcon, itemLink, i, gemID)
                     else
@@ -555,7 +560,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                             if self.currentItemLink ~= itemLink then
                                 return
                             end
-                            if not C_Item.IsItemDataCachedByID(gemID) then
+                            if not IsItemDataCachedByID or not IsItemDataCachedByID(gemID) then
                                 return
                             end
 
@@ -583,13 +588,16 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         if addSocketItemInfo then
                             local addSocketItemID = addSocketItemInfo[1]
                             socketIcon.addSocketItemSource = addSocketItemInfo[2]
-                            socketIcon.addSocketItemLink = C_Item.GetItemInfo(addSocketItemID) or "[...]"
+                            local GetItemInfo = Compat.API.GetItemInfo
+                            socketIcon.addSocketItemLink = GetItemInfo and GetItemInfo(addSocketItemID) or "[...]"
 
                             -- 加孔物品数据未载入时等它到达再补链接, 已载入则不必创建 Item
-                            if not C_Item.IsItemDataCachedByID(addSocketItemID) then
+                            local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
+                            if not (IsItemDataCachedByID and IsItemDataCachedByID(addSocketItemID)) then
                                 local addSocketItem = Item:CreateFromItemID(addSocketItemID)
                                 addSocketItem:ContinueOnItemLoad(function()
-                                    socketIcon.addSocketItemLink = select(2, C_Item.GetItemInfo(addSocketItemID))
+                                    local info = GetItemInfo and GetItemInfo(addSocketItemID)
+                                    socketIcon.addSocketItemLink = info and select(2, info) or socketIcon.addSocketItemLink
                                 end)
                             end
                         else
@@ -628,18 +636,20 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.unit = nil
 
     if itemLocation and itemLocation:IsValid() then
-        local itemLink = C_Item.GetItemLink(itemLocation)
+        local GetItemLink = Compat.API.GetItemLink
+        local itemLink = GetItemLink and GetItemLink(itemLocation)
 
-        local tooltipInfo
         -- 怀旧服没有 C_TooltipInfo, 拿不到提示数据时由下面走装等兜底
-        if C_TooltipInfo then
-            if itemLocation:IsBagAndSlot() then
-                tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
-            elseif itemLocation:IsEquipmentSlot() then
-                tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
-            else
-                tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
-            end
+        local tooltipInfo
+        local GetBagItemTooltipInfo = Compat.API.GetBagItemTooltipInfo
+        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+        local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
+        if itemLocation:IsBagAndSlot() and GetBagItemTooltipInfo then
+            tooltipInfo = GetBagItemTooltipInfo(itemLocation:GetBagAndSlot())
+        elseif itemLocation:IsEquipmentSlot() and GetInventoryItemTooltipInfo then
+            tooltipInfo = GetInventoryItemTooltipInfo("player", itemLocation:GetEquipmentSlot())
+        elseif GetHyperlinkTooltipInfo and itemLink then
+            tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -664,7 +674,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLink(itemLink)
         self.itemLink = itemLink
         self.unit = nil
 
-        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
+        local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
+        local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
@@ -690,12 +701,14 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromUnitInventory(unit, sl
     local itemLink = GetInventoryItemLink(unit, slotID)
 
     if itemLink then
-        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetInventoryItem(unit, slotID)
+        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+        local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slotID)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
         if not itemLevel then
-            itemLevel = C_Item.GetDetailedItemLevelInfo(itemLink)
+            local GetDetailedItemLevelInfo = Compat.API.GetDetailedItemLevelInfo
+            itemLevel = GetDetailedItemLevelInfo and GetDetailedItemLevelInfo(itemLink)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
@@ -809,24 +822,31 @@ end
 
 -- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
 function Module:RefreshOnItemLoad(overlay, itemLink)
-    if not itemLink or C_Item.GetItemInfo(itemLink) then
+    local GetItemInfo = Compat.API.GetItemInfo
+    if not itemLink or (GetItemInfo and GetItemInfo(itemLink)) then
         return
     end
 
-    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
+    local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
+    local RequestLoadItemDataByID = Compat.API.RequestLoadItemDataByID
+    if not (GetItemIDForItemInfo and RequestLoadItemDataByID) then
+        return
+    end
+
+    local itemID = GetItemIDForItemInfo(itemLink)
     if not itemID or itemID <= 0 or overlay.loadingLink == itemLink then
         return
     end
     overlay.loadingLink = itemLink
 
-    C_Item.RequestLoadItemDataByID(itemID)
+    RequestLoadItemDataByID(itemID)
     local item = Item:CreateFromItemLink(itemLink)
     item:ContinueOnItemLoad(function()
         if overlay.loadingLink ~= itemLink then
             return
         end
         overlay.loadingLink = nil
-        if C_Item.GetItemInfo(itemLink) then
+        if GetItemInfo and GetItemInfo(itemLink) then
             overlay:Refresh()
         end
     end)
@@ -940,7 +960,10 @@ function Module:ADDON_LOADED(AddOnName)
                 return
             end
 
-            InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..C_PaperDollInfo.GetInspectItemLevel(InspectFrame.unit))
+            local GetInspectItemLevel = Compat.API.GetInspectItemLevel
+            if GetInspectItemLevel then
+                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..GetInspectItemLevel(InspectFrame.unit))
+            end
             Module:UpdateAllInspectSlot()
         end)
     end
@@ -954,7 +977,7 @@ local function ScheduleCharacterSlotUpdate()
     if characterUpdateTimer then
         return
     end
-    characterUpdateTimer = C_Timer.NewTimer(0.05, function()
+    characterUpdateTimer = Compat.API.NewTimer(0.05, function()
         characterUpdateTimer = nil
         if isLoaded and CharacterFrame:IsShown() then
             Module:UpdateAllCharacterSlot()

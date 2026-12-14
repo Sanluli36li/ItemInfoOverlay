@@ -23,18 +23,18 @@
 
 Libs\libs.xml
 
-Core.lua
+Shared\Core.lua
 Compat\Compat.lua
-Utils.lua
-Mists\Utils.lua
+Shared\Utils.lua
+Flavors\Mists\Utils.lua
 
 Locales\locales.xml
-Settings.xml
+Shared\Settings.xml
 
-ItemInfoOverlay.xml
-CharacterFrameOverlay.xml
-EquipmentSummary.xml
-Mists\EquipmentSummary.lua
+Shared\ItemInfoOverlay.xml
+Shared\CharacterFrameOverlay.xml
+Shared\EquipmentSummary.xml
+Flavors\Mists\EquipmentSummary.lua
 
-ChatLink.lua
-Tooltip.lua
+Shared\ChatLink.lua
+Shared\Tooltip.lua

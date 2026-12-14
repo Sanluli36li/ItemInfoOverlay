@@ -23,21 +23,21 @@
 
 Libs\libs.xml
 
-Core.lua
+Shared\Core.lua
 Compat\Compat.lua
-Utils.lua
-Mainline\Utils.lua
+Shared\Utils.lua
+Flavors\Mainline\Utils.lua
 
 Locales\locales.xml
-Settings.xml
+Shared\Settings.xml
 
-ItemInfoOverlay.xml
-Mainline\ItemInfoOverlay.lua
-CharacterFrameOverlay.xml
-Mainline\CharacterFrameOverlay.lua
-EquipmentSummary.xml
-Mainline\EquipmentSummary.lua
+Shared\ItemInfoOverlay.xml
+Flavors\Mainline\ItemInfoOverlay.lua
+Shared\CharacterFrameOverlay.xml
+Flavors\Mainline\CharacterFrameOverlay.lua
+Shared\EquipmentSummary.xml
+Flavors\Mainline\EquipmentSummary.lua
 
-ChatLink.lua
-Tooltip.lua
-Mainline\WeeklyRewards.lua
+Shared\ChatLink.lua
+Shared\Tooltip.lua
+Flavors\Mainline\WeeklyRewards.lua

@@ -2,6 +2,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("tooltip")
 local Utils = ItemInfoOverlay:GetModule("utils")
+local Compat = ItemInfoOverlay.Compat
 
 -- 正式服会用 secret 值包装单位信息, 读之前统一挡掉
 local issecretvalue = issecretvalue or function() return false end
@@ -191,7 +192,7 @@ local function SetLinePending(line, pending)
         if not line.iioDotTicker then
             line.iioDotFrame = 1
             line:SetText(PENDING_DOT_FRAMES[1])
-            line.iioDotTicker = C_Timer.NewTicker(PENDING_DOT_INTERVAL, function()
+            line.iioDotTicker = Compat.API.NewTicker(PENDING_DOT_INTERVAL, function()
                 line.iioDotFrame = line.iioDotFrame % #PENDING_DOT_FRAMES + 1
                 line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
             end)
@@ -277,13 +278,13 @@ local function CacheTalentPoints(guid, unit, attempt)
         talentPending[guid] = deadline
         RefreshTooltipsForGuid(guid)
 
-        C_Timer.After(TALENT_PENDING_WINDOW, function()
+        Compat.API.After(TALENT_PENDING_WINDOW, function()
             ExpireTalentPending(guid, deadline)
         end)
     end
 
     if attempt < TALENT_RETRY_COUNT then
-        C_Timer.After(TALENT_RETRY_INTERVAL, function()
+        Compat.API.After(TALENT_RETRY_INTERVAL, function()
             local freshUnit = UnitTokenFromGUID(guid)
             if freshUnit then
                 CacheTalentPoints(guid, freshUnit, attempt + 1)
@@ -342,7 +343,7 @@ local function RequestInspect(guid)
 
     -- 观察失败 (超出距离 / 客户端丢弃) 时没有人会回调, 到点自己把 "..." 降级成 N/A
     local requestTime = now
-    C_Timer.After(REQUEST_TIMEOUT + 0.1, function()
+    Compat.API.After(REQUEST_TIMEOUT + 0.1, function()
         if pendingGuid ~= guid or pendingTime ~= requestTime then
             return
         end
@@ -365,7 +366,7 @@ local function ScheduleInspect(tooltip, guid)
     -- 从这一刻起就算"在等": 随后那次 RefreshTooltip 会直接显示 "...", 不必等请求真正发出去
     dwellPending[guid] = serial
 
-    C_Timer.After(DWELL_DELAY, function()
+    Compat.API.After(DWELL_DELAY, function()
         -- 只清自己登记的标记, 别把后来者的覆盖掉
         if dwellPending[guid] == serial then
             dwellPending[guid] = nil
@@ -462,7 +463,8 @@ function Module:INSPECT_READY(guid)
     end
 
     -- 目标已经离开观察范围时这个调用会失败, 保证不把错误抛进事件循环
-    local ok, itemLevel = pcall(C_PaperDollInfo.GetInspectItemLevel, unit)
+    local GetInspectItemLevel = Compat.API.GetInspectItemLevel
+    local ok, itemLevel = GetInspectItemLevel and pcall(GetInspectItemLevel, unit)
     if ok and itemLevel and itemLevel > 0 then
         StoreItemLevel(guid, itemLevel)
         RefreshTooltipsForGuid(guid)

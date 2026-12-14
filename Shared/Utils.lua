@@ -7,7 +7,7 @@ local Compat = ItemInfoOverlay.Compat
 --- 数据库
 --------------------
 
--- 物品升级轨道的 BonusID 表与轨道常量在 Mainline/Utils.lua (正式服专有)
+-- 物品升级轨道的 BonusID 表与轨道常量在 Flavors/Mainline/Utils.lua (正式服专有)
 
 -- 双唯一物品
 -- (除了"装备唯一"外, 还有其他"装备唯一: XXX"限制的物品
@@ -18,11 +18,11 @@ local DOUBLE_UNIQUENESS_DATABASE = {
     [251513] = {2, 512},    -- 神灵崇拜者的指环
 }
 
--- 可附魔的装备类型: 各版本在 Mainline/Utils.lua 与 Forever/Utils.lua 里填充
+-- 可附魔的装备类型: 各版本在 Flavors/Mainline/Utils.lua 与 Flavors/Forever/Utils.lua 里填充
 -- 值为 true / false, 或 { 最低装等, 最高装等 }
 Utils.EquipLocCanEnchant = {}
 
--- 插槽数量表 (SOCKET_SETTING_ITEMS / EQUIP_LOC_MAX_SOCKETS) 是正式服专有数据, 见 Mainline/Utils.lua
+-- 插槽数量表 (SOCKET_SETTING_ITEMS / EQUIP_LOC_MAX_SOCKETS) 是正式服专有数据, 见 Flavors/Mainline/Utils.lua
 
 --------------------
 --- 计算结果缓存
@@ -58,10 +58,11 @@ function Utils.GetItemGemIDs(itemLink)
         return cached
     end
 
+    local GetItemGemID = Compat.API.GetItemGemID
     local gemIDs = {
-        C_Item.GetItemGemID(itemLink, 1),
-        C_Item.GetItemGemID(itemLink, 2),
-        C_Item.GetItemGemID(itemLink, 3),
+        GetItemGemID and GetItemGemID(itemLink, 1),
+        GetItemGemID and GetItemGemID(itemLink, 2),
+        GetItemGemID and GetItemGemID(itemLink, 3),
     }
 
     if itemGemIDsCacheCount >= ITEM_GEM_IDS_CACHE_LIMIT then
@@ -87,7 +88,8 @@ function Utils.GetToyInfoCached(itemID)
     if cached ~= nil then
         return cached or nil
     end
-    local info = C_ToyBox.GetToyInfo(itemID)
+    local GetToyInfo = Compat.API.GetToyInfo
+    local info = GetToyInfo and GetToyInfo(itemID)
     toyInfoCache[itemID] = info or false
     return info
 end
@@ -148,7 +150,7 @@ end
 function Utils.SetPreviewItemFromLink(overlay, button, link, itemID)
     local item = itemID and Item:CreateFromItemID(itemID) or Item:CreateFromItemLink(link)
     item:ContinueOnItemLoad(function()
-        local _, _, quality, _, _, _, _, _, _, icon = C_Item.GetItemInfo(link)
+        local _, _, quality, _, _, _, _, _, _, icon = Compat.API.GetItemInfo(link)
 
         if icon then
             button:SetItemButtonTexture(icon)
@@ -379,7 +381,8 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel")
         and itemLevel < select(1, GetCachedAverageItemLevel()) - ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.threshold")
     then
-        local lowLevelQuality = C_Item.GetItemQualityByID(itemLink)
+        local GetItemQualityByID = Compat.API.GetItemQualityByID
+        local lowLevelQuality = GetItemQualityByID and GetItemQualityByID(itemLink)
         if lowLevelQuality and lowLevelQuality < 5 then
             -- 传说品质以下 / 物品等级 < 最高平均物品等级 - 设置的等级差
             local r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.color"))
@@ -397,22 +400,24 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     local r, g, b = 1, 1, 1
     local itemName, _, itemQuality, _, _, itemType, itemSubType,
         itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-        expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
+        expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
 
     if ItemInfoOverlay:GetConfig("color.itemLevel") == 1 then
         -- 固定颜色
         r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
     elseif ItemInfoOverlay:GetConfig("color.itemLevel") == 2 then
         -- 基于物品品质染色
-        local itemQuality = C_Item.GetItemQualityByID(itemLink)
-        if itemQuality then
-            r, g, b = C_Item.GetItemQualityColor(itemQuality)
+        local GetItemQualityByID = Compat.API.GetItemQualityByID
+        local GetItemQualityColor = Compat.API.GetItemQualityColor
+        local itemQuality = GetItemQualityByID and GetItemQualityByID(itemLink)
+        if itemQuality and GetItemQualityColor then
+            r, g, b = GetItemQualityColor(itemQuality)
         else
             r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
         end
     end
 
-    -- 物品升级轨道染色 (正式服专有): 由 Mainline/Utils.lua 实现, 返回覆盖后的颜色
+    -- 物品升级轨道染色 (正式服专有): 由 Flavors/Mainline/Utils.lua 实现, 返回覆盖后的颜色
     if Utils.GetItemUpgradeTrackColor then
         r, g, b = Utils.GetItemUpgradeTrackColor({
             itemLink = itemLink,
@@ -433,7 +438,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     return prefix..tostring(itemLevel).."|r"
 end
 
--- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Mainline/Utils.lua
+-- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Flavors/Mainline/Utils.lua
 -- 调用点需要判空: Utils.CalculateStatsRatings / Utils.GetCombatStatsRatings 在无限服不存在
 
 --------------------
@@ -446,12 +451,14 @@ local PRELOAD_UNIQUENESS_LINKS = {
 local UNIQUENESS_NAMES = {}
 
 function Utils.GetItemUniquenessByID(itemInfo)
-    local id = C_Item.GetItemIDForItemInfo(itemInfo)
-    if DOUBLE_UNIQUENESS_DATABASE[id] and UNIQUENESS_NAMES[DOUBLE_UNIQUENESS_DATABASE[id][2]] then
+    local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
+    local id = GetItemIDForItemInfo and GetItemIDForItemInfo(itemInfo)
+    if id and DOUBLE_UNIQUENESS_DATABASE[id] and UNIQUENESS_NAMES[DOUBLE_UNIQUENESS_DATABASE[id][2]] then
         return true, UNIQUENESS_NAMES[DOUBLE_UNIQUENESS_DATABASE[id][2]], DOUBLE_UNIQUENESS_DATABASE[id][1], DOUBLE_UNIQUENESS_DATABASE[id][2]
-    else
-        return C_Item.GetItemUniquenessByID(itemInfo)
     end
+
+    local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
+    return GetItemUniquenessByID and GetItemUniquenessByID(itemInfo)
 end
 
 local NO_ITEM_LEVEL_EQUIP_LOCS = {
@@ -484,7 +491,7 @@ end
 
 
 
--- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Mainline/Utils.lua
+-- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Flavors/Mainline/Utils.lua
 -- 调用点需要判空, 或用 ItemInfoOverlay.HasItemSockets 判断
 
 local PREFERRED_ARMOR_TYPE_BY_CLASS = {
@@ -529,10 +536,13 @@ function Utils:AfterLogin()
     end
 
     -- 预载入装备唯一信息名称
-    for _, link in ipairs(PRELOAD_UNIQUENESS_LINKS) do
-        local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = C_Item.GetItemUniquenessByID(link)
-        if limitCategoryID and limitCategoryName then
-            UNIQUENESS_NAMES[limitCategoryID] = limitCategoryName
+    local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
+    if GetItemUniquenessByID then
+        for _, link in ipairs(PRELOAD_UNIQUENESS_LINKS) do
+            local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = GetItemUniquenessByID(link)
+            if limitCategoryID and limitCategoryName then
+                UNIQUENESS_NAMES[limitCategoryID] = limitCategoryName
+            end
         end
     end
 

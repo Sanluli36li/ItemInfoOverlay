@@ -15,6 +15,7 @@ enable-nolib-creation: no
 ignore:
   - .gitignore
   - .github/*
+  - tools/*
   - README.md
   - README-zhCN.md
   - Libs/LibBlzSettings-1.0/LibBlzSettings-1.0.toc

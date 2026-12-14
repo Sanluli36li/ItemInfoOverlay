@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("chatLink")
+local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
 
 local CONFIG_CHAT_HYPERLINK_ENHANCE = "hyperlinkEnhance.enable"
@@ -27,11 +28,12 @@ local function GetItemTooltipData(itemLink, metaData)
     end
 
     -- 怀旧服没有 C_TooltipInfo, 拿不到数据就不做链接增强
-    if not (C_TooltipInfo and Enum and Enum.TooltipDataType) then
+    local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
+    if not (GetHyperlinkTooltipInfo and Enum and Enum.TooltipDataType) then
         return
     end
 
-    local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+    local tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
     if not tooltipInfo or tooltipInfo.type ~= Enum.TooltipDataType.Item or not tooltipInfo.lines then
         -- 没拿到有效数据时不缓存, 之后还能再试
         return
@@ -77,7 +79,7 @@ local function HandleItemLink(itemLink)
     local color, metaData, itemName = itemLink:match("\124c([\\a-zA-Z0-9:]+)\124Hitem:([^\124]+)\124h(%b[])\124h\124r")
     local sourceItemName = strsub(itemName, 2, -2)
     local sourceItemNameWithoutIcon = sourceItemName:gsub("\124.*", "")
-    local name, _, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, _, itemEquipLoc, itemTexture, _, classID, subclassID, bindType, expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
+    local name, _, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, _, itemEquipLoc, itemTexture, _, classID, subclassID, bindType, expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
     local displayItemName = sourceItemNameWithoutIcon
 
     if not name then return end
@@ -160,7 +162,8 @@ local function HandleItemLink(itemLink)
     if classID == Enum.ItemClass.Reagent and subclassID == Enum.ItemReagentSubclass.Keystone then
         local data = strsplittable(":", metaData)
         if tonumber(data[16]) and tonumber(data[18]) then
-            local mapName = C_ChallengeMode.GetMapUIInfo(tonumber(data[16]))
+            local GetChallengeMapUIInfo = Compat.API.GetChallengeMapUIInfo
+            local mapName = GetChallengeMapUIInfo and GetChallengeMapUIInfo(tonumber(data[16]))
             if mapName then
                 displayItemName = CHALLENGE_MODE_KEYSTONE_HYPERLINK:format(mapName, tonumber(data[18]))
             end
@@ -168,7 +171,8 @@ local function HandleItemLink(itemLink)
     end
 
     -- 物品染色
-    if C_Item.IsCosmeticItem(itemLink) then
+    local IsCosmeticItem = Compat.API.IsCosmeticItem
+    if IsCosmeticItem and IsCosmeticItem(itemLink) then
         -- 装饰品
         color = "ffff80ff"
     elseif
@@ -192,7 +196,7 @@ local function HandleItemLink(itemLink)
         classID == Enum.ItemClass.Profession or                                                                                                     -- 专业装备
         (classID == Enum.ItemClass.Gem and subclassID == Enum.ItemGemSubclass.Artifactrelic) or                                                     -- 神器圣物
         (classID == Enum.ItemClass.Miscellaneous and subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic)    -- 杂项->垃圾 (史诗品质以上) (套装兑换物)
-    ) and not C_Item.IsCosmeticItem(itemLink) then
+    ) and not (IsCosmeticItem and IsCosmeticItem(itemLink)) then
         displayItemName = itemLevel..":"..displayItemName
     end
 
@@ -219,7 +223,7 @@ local function chatFilter(chatFrame, event, message, ...)
         -- 史诗钥石
         if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ICON) then
             local itemID = tonumber(itemIDStr)
-            local name, _, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, _, itemEquipLoc, itemTexture = C_Item.GetItemInfo(itemID)
+            local name, _, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, _, itemEquipLoc, itemTexture = Compat.API.GetItemInfo(itemID)
 
             if itemTexture then
                 return "|T"..itemTexture..":12:12:1:0|t"..link
@@ -228,7 +232,8 @@ local function chatFilter(chatFrame, event, message, ...)
     end):gsub("(\124c[\\a-zA-Z0-9:]+\124Hcurrency:([0-9]+):[^\124]+\124h(%b[])\124h\124r)", function(link, currencyIDLink, currencyName)
         -- 货币
         if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ICON) then
-            local info = C_CurrencyInfo.GetCurrencyInfoFromLink(link)
+            local GetCurrencyInfoFromLink = Compat.API.GetCurrencyInfoFromLink
+            local info = GetCurrencyInfoFromLink and GetCurrencyInfoFromLink(link)
 
             if info and info.iconFileID then
                 return "|T"..info.iconFileID..":12:12:1:0|t"..link
@@ -237,7 +242,8 @@ local function chatFilter(chatFrame, event, message, ...)
     end):gsub("(\124c[\\a-zA-Z0-9:]+\124Hspell:[^\124]+\124h(%b[])\124h\124r)", function(link, spellName)
         -- 法术
         if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ICON) then
-            local info = C_Spell.GetSpellInfo(link)
+            local GetSpellInfo = Compat.API.GetSpellInfo
+            local info = GetSpellInfo and GetSpellInfo(link)
 
             if info and info.iconID then
                 return "|T"..info.iconID..":12:12:1:0|t"..link
@@ -247,7 +253,8 @@ local function chatFilter(chatFrame, event, message, ...)
         -- 坐骑
         if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ICON) then
             local spellID = tonumber(spellIDStr)
-            local spellInfo = C_Spell.GetSpellInfo(spellID)
+            local GetSpellInfo = Compat.API.GetSpellInfo
+            local spellInfo = GetSpellInfo and GetSpellInfo(spellID)
 
             if spellInfo and spellInfo.iconID then
                 return "|T"..spellInfo.iconID..":12:12:1:0|t"..link

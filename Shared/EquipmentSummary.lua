@@ -61,12 +61,12 @@ Module.STAT_DEF = { percentColumn = false, rows = {} }
 -- 空表默认, 由 Mainline/Forever 的补充文件填入本版本的四格定义
 Module.STAT_ICON_DEFS = {}
 
--- 正式服独有的能力, 由 Mainline/EquipmentSummary.lua 打开
+-- 正式服独有的能力, 由 Flavors/Mainline/EquipmentSummary.lua 打开
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
 Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
 
--- 无限独有的行为, 由 Forever/EquipmentSummary.lua 打开
+-- 无限独有的行为, 由 Flavors/Forever/EquipmentSummary.lua 打开
 Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, 需要完整显示
 Module.ANCHOR_TO_SIDE_TABS = false         -- 面板右侧有竖排标签栏, 需要避开
 Module.REFRESH_ON_INSPECT_READY = false    -- 观察对象的专精数据晚于装备到达, 需要收到 INSPECT_READY 后重算
@@ -87,7 +87,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 labels[#labels + 1] = "    "..label..": "
                 values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
 
-                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Mainline/Utils.lua)
+                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Mainline/Utils.lua)
                 local percentText = ""
                 if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                     -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
@@ -106,7 +106,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
     return table.concat(labels, "\n"), table.concat(values, "\n"), table.concat(percents, "\n")
 end
 
--- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Mainline/EquipmentSummary.lua 填
+-- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Flavors/Mainline/EquipmentSummary.lua 填
 Module.ITEM_UPGRADE_WIDTH_TEXT = {}
 
 -- 属性图标样式: 每个样式是一张 属性键 -> 图标外观 的映射表
@@ -343,7 +343,7 @@ local function GetRangedSlotName(unit)
     -- 优先按栏位里的物品判断
     local link = GetInventoryItemLink(unit, RANGED_SLOT_ID)
     if link then
-        local itemEquipLoc = select(9, C_Item.GetItemInfo(link))
+        local itemEquipLoc = select(9, Compat.API.GetItemInfo(link))
         if itemEquipLoc == "INVTYPE_RELIC" then
             return RELICSLOT
         elseif itemEquipLoc then
@@ -469,7 +469,8 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
     if itemLink then
 
-        itemLevel = itemLevel or Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo and C_TooltipInfo.GetInventoryItem(unit, slot))
+        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+        itemLevel = itemLevel or Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot))
         if not itemLevel then
             -- 怀旧服没有 C_TooltipInfo, 装等走物品数据兜底
             itemLevel = Utils.GetItemLevelFallback(itemLink)
@@ -481,7 +482,8 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
 
         -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
         -- 怀旧服没有 C_Item.GetItemStats, 取不到就只画装等
-        local stats = C_Item.GetItemStats and C_Item.GetItemStats(itemLink)
+        local GetItemStats = Compat.API.GetItemStats
+        local stats = GetItemStats and GetItemStats(itemLink)
         if Module:GetConfig(CONFIG_STAT_ICON) then
             self:ToggleStats(stats)
         else
@@ -491,7 +493,8 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
         self.ItemLevel:SetText(itemLevel)
 
         if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
-            local itemUpgradeInfo = C_Item.GetItemUpgradeInfo and C_Item.GetItemUpgradeInfo(itemLink)
+            local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
+            local itemUpgradeInfo = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
             if itemUpgradeInfo and itemUpgradeInfo.trackString then
                 self.ItemLink:SetWidth(itemLinkWidth)
 
@@ -727,11 +730,18 @@ end
 
 -- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
 local function RefreshOnItemLoad(frame, itemLink)
-    if not itemLink or C_Item.GetItemInfo(itemLink) then
+    local GetItemInfo = Compat.API.GetItemInfo
+    if not itemLink or (GetItemInfo and GetItemInfo(itemLink)) then
         return
     end
 
-    local itemID = C_Item.GetItemIDForItemInfo(itemLink)
+    local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
+    local RequestLoadItemDataByID = Compat.API.RequestLoadItemDataByID
+    if not (GetItemIDForItemInfo and RequestLoadItemDataByID) then
+        return
+    end
+
+    local itemID = GetItemIDForItemInfo(itemLink)
     if not itemID or itemID <= 0 then
         return
     end
@@ -742,11 +752,11 @@ local function RefreshOnItemLoad(frame, itemLink)
     end
     frame.loadingLinks[itemLink] = true
 
-    C_Item.RequestLoadItemDataByID(itemID)
+    RequestLoadItemDataByID(itemID)
     local item = Item:CreateFromItemLink(itemLink)
     item:ContinueOnItemLoad(function()
         frame.loadingLinks[itemLink] = nil
-        if C_Item.GetItemInfo(itemLink) then
+        if GetItemInfo and GetItemInfo(itemLink) then
             frame:Refresh()
         end
     end)
@@ -757,7 +767,7 @@ function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
     if self.delayedRefreshTimer then
         return
     end
-    self.delayedRefreshTimer = C_Timer.NewTimer(0.05, function()
+    self.delayedRefreshTimer = Compat.API.NewTimer(0.05, function()
         self.delayedRefreshTimer = nil
         self:Refresh()
     end)
@@ -770,7 +780,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         local level = UnitLevel(self.unit)
         self.level = level
         local className, classFilename = UnitClass(self.unit)
-        local classColor = C_ClassColor.GetClassColor(classFilename)
+        local GetClassColor = Compat.API.GetClassColor
+        local classColor = GetClassColor and GetClassColor(classFilename)
 
         if classColor then
             self:SetBackdropBorderColor(classColor:GetRGBA())
@@ -811,9 +822,10 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
                 local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType, 
                 itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-                expacID, setID, isCraftingReagent = C_Item.GetItemInfo(link)
+                expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(link)
 
-                local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetInventoryItem(self.unit, i)
+                local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+                local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i)
                 local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
                 if not itemLevel then
@@ -874,7 +886,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                         gemNum = gemNum + 1
 
                         -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
-                        if not C_Item.IsItemDataCachedByID(gemID) then
+                        local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
+                        if IsItemDataCachedByID and not IsItemDataCachedByID(gemID) then
                             self.loadingGems = self.loadingGems or {}
                             if not self.loadingGems[gemID] then
                                 self.loadingGems[gemID] = true
@@ -935,10 +948,11 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     if link then
                         RefreshOnItemLoad(self, link)
 
-                        local loc = select(9, C_Item.GetItemInfo(link))
+                        local loc = select(9, Compat.API.GetItemInfo(link))
                         if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
                             -- 装等取主手栏位(16)的提示数据: 当前槽是空的, 提示里没有可用数值
-                            local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo and C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))
+                            local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+                            local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i == 17 and 16 or 17))
 
                             if itemLevel then
                                 -- 补上"另一只手"那一份
@@ -964,8 +978,9 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
 
             if ItemInfoOverlay.HasItemSockets then
+                local GetItemClassInfo = Compat.API.GetItemClassInfo
                 text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
-                C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
+                GetItemClassInfo and GetItemClassInfo(3) or "", gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
             end
 
             text = text.."\n\n"
@@ -975,7 +990,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             text = text..format("|cffffd200%s:|r\n", LOOT_JOURNAL_ITEM_SETS)
 
             for id, num in pairs(itemSets) do
-                local setName = C_Item.GetItemSetInfo(id)
+                local setName = Compat.API.GetItemSetInfo(id)
                 -- 套装总件数只有正式服能查到 (C_LootJournal), 其余客户端只能显示已装备件数
                 local maxNum = 0
                 if Compat.Caps.HAS_ITEM_SET_TOTAL then
@@ -1054,14 +1069,14 @@ end
 
 function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel)
     local className, classFilename = UnitClass(self.unit)
-    local classColor = C_ClassColor.GetClassColor(classFilename)
+    local classColor = Compat.API.GetClassColor and Compat.API.GetClassColor(classFilename)
     local hexColorMarkup = "|cffffffff"
 
     if classColor then
         hexColorMarkup = classColor:GenerateHexColorMarkup()
     end
 
-    -- 专精: 各版本的取法不同, 分别在 Mainline/Utils.lua 与 Forever/Utils.lua 里实现
+    -- 专精: 各版本的取法不同, 分别在 Flavors/Mainline/Utils.lua 与 Flavors/Forever/Utils.lua 里实现
     local specName, specIcon
     if Utils.GetSpecNameAndIcon then
         specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)
@@ -1244,7 +1259,7 @@ local function ScheduleRefresh()
     if refreshTimer then
         return
     end
-    refreshTimer = C_Timer.NewTimer(0.05, function()
+    refreshTimer = Compat.API.NewTimer(0.05, function()
         refreshTimer = nil
         IIOEquipmentSummaryPlayerFrame:Refresh()
     end)
