@@ -434,21 +434,20 @@ function Utils.GetItemStats(itemLink)
 end
 
 --- 属性行的标签文案: 不同版本里属性键带不带 _SHORT 不一致, 两种写法都试一次
+-- _SHORT 优先: 不带后缀的那份在新版客户端里是带占位符的长句
+-- (无限服的 "每五秒回复 %s 点法力值"), 直接当标签会又长又留着 %s
 function Utils.GetStatLabel(key)
     if type(key) ~= "string" then
         return nil
     end
 
-    local label = _G[key]
+    local shortKey = strfind(key, "_SHORT$") and key or (key.."_SHORT")
+    local label = _G[shortKey]
     if label then
         return label
     end
 
-    if strfind(key, "_SHORT$") then
-        return _G[strsub(key, 1, -7)]
-    end
-
-    return _G[key.."_SHORT"]
+    return _G[key]
 end
 
 --------------------
