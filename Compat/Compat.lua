@@ -36,9 +36,10 @@ local API_DEFS = {
 	{ "RequestLoadItemDataByID",   { "C_Item.RequestLoadItemDataByID" } },
 
 	-- 物品等级 / 升级
-	{ "GetCurrentItemLevel",       { "C_Item.GetCurrentItemLevel" } },
+	{ "GetCurrentItemLevel",       { "C_Item.GetCurrentItemLevel", "GetCurrentItemLevel" } },
 	{ "GetDetailedItemLevelInfo",  { "C_Item.GetDetailedItemLevelInfo" } },
-	{ "GetInspectItemLevel",       { "C_PaperDollInfo.GetInspectItemLevel" } },
+	-- 无限服(1.60)把观察装等放在全局函数里, 没有 C_PaperDollInfo 的方法
+	{ "GetInspectItemLevel",       { "C_PaperDollInfo.GetInspectItemLevel", "GetInspectItemLevel" } },
 	{ "GetItemUpgradeInfo",        { "C_Item.GetItemUpgradeInfo" } },
 
 	-- 插槽 / 宝石
@@ -164,6 +165,16 @@ local caps
 -- 这样 RefreshCaps 重算后不会被冲掉
 local capOverrides = {}
 
+-- 远程/圣物栏是否存在: 靠槽位名反查, 移除该栏的客户端(正式服/熊猫人)拿不到槽位
+local function HasRangedSlot()
+	local getSlotInfo = rawget(_G, "GetInventorySlotInfo")
+	if type(getSlotInfo) ~= "function" then
+		return false
+	end
+	local ok, slotID = pcall(getSlotInfo, "RANGEDSLOT")
+	return ok and slotID ~= nil
+end
+
 local function ComputeCaps()
 	local mainlineProjectID = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
 	local classicProjectID = rawget(_G, "WOW_PROJECT_CLASSIC") or 2
@@ -184,6 +195,10 @@ local function ComputeCaps()
 
 		-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
 		HAS_ITEM_SOCKETS = not (isClassic or isForever),
+
+		-- 远程/圣物栏(槽位 18): 正式服与熊猫人已移除, 经典旧世与无限仍在使用,
+		-- 平均装等的槽位分母要据此 +1
+		HAS_RANGED_SLOT = HasRangedSlot(),
 
 		-- 三系天赋点 (无限服的专精要靠它推断): 客户端没有这项数据, 由实现了
 		-- GetTalentPointText 的版本模块通过 Compat.SetCapability 打开

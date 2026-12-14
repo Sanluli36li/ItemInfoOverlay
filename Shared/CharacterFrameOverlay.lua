@@ -960,9 +960,9 @@ function Module:ADDON_LOADED(AddOnName)
                 return
             end
 
-            local GetInspectItemLevel = Compat.API.GetInspectItemLevel
-            if GetInspectItemLevel then
-                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..GetInspectItemLevel(InspectFrame.unit))
+            local itemLevel = Utils.GetUnitAverageItemLevel(InspectFrame.unit)
+            if itemLevel then
+                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..itemLevel)
             end
             Module:UpdateAllInspectSlot()
         end)

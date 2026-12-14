@@ -273,6 +273,81 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     end
 end
 
+-- 平均装等: 按客户端的槽位口径计算, 不按"已装备件数"取平均
+--   14 个护甲/饰品/背披槽 + 主副手 2 槽 = 16 (正式服/熊猫人)
+--   有远程/圣物栏的客户端(经典旧世/无限)再加槽位 18 = 17
+--   衬衫(4)、战旗(19)不计; 空槽按 0 计入, 所以缺装备会拉低平均值
+--   双手武器同时占主副手两栏, 只算一次; 两栏都是双手武器(泰坦之握)时取较高的一件
+-- 取数来源: 正式服/熊猫人能拿到接口值就直接用; 经典旧世/无限以槽位算法为准
+--   (无限服的观察接口返回的是按等级缩放后的"当前装等", 与物品数据不是一套, 且客户端不展示)
+local AVERAGE_ARMOR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
+local RANGED_SLOT = 18
+
+local function IsTwoHandWeapon(itemLink)
+    local GetItemInfo = Compat.API.GetItemInfo
+    if not GetItemInfo then
+        return false
+    end
+    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(itemLink)
+    return equipLoc == "INVTYPE_2HWEAPON"
+end
+
+function Utils.GetUnitAverageItemLevel(unit)
+    if not unit then
+        return nil
+    end
+
+    if Compat.Caps.IS_MAINLINE or Compat.Caps.IS_MISTS then
+        local GetInspectItemLevel = Compat.API.GetInspectItemLevel
+        if GetInspectItemLevel then
+            local ok, itemLevel = pcall(GetInspectItemLevel, unit)
+            if ok and itemLevel and itemLevel > 0 then
+                return itemLevel
+            end
+        end
+    end
+
+    local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+    local function SlotLevel(slot)
+        local itemLink = GetInventoryItemLink(unit, slot)
+        if not itemLink then
+            return nil
+        end
+        local itemLevel = GetInventoryItemTooltipInfo and Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo(unit, slot))
+        return itemLevel or Utils.GetItemLevelFallback(itemLink)
+    end
+
+    local slotCount = #AVERAGE_ARMOR_SLOTS + 2
+    local total = 0
+    for _, slot in ipairs(AVERAGE_ARMOR_SLOTS) do
+        total = total + (SlotLevel(slot) or 0)
+    end
+
+    if Compat.Caps.HAS_RANGED_SLOT then
+        total = total + (SlotLevel(RANGED_SLOT) or 0)
+        slotCount = slotCount + 1
+    end
+
+    local mainHandLink, offHandLink = GetInventoryItemLink(unit, 16), GetInventoryItemLink(unit, 17)
+    local mainHandLevel = SlotLevel(16) or 0
+    local offHandLevel = SlotLevel(17) or 0
+
+    if mainHandLink and IsTwoHandWeapon(mainHandLink) then
+        if offHandLink and IsTwoHandWeapon(offHandLink) then
+            -- 泰坦之握: 两栏各持一把双手武器, 只计入较高的一件
+            total = total + math.max(mainHandLevel, offHandLevel)
+        else
+            -- 双手武器占满主副手, 副手位的物品不再单独计入
+            total = total + mainHandLevel
+        end
+    else
+        total = total + mainHandLevel + offHandLevel
+    end
+
+    -- 与客户端一致: 平均装等向下取整
+    return math.floor(total / slotCount)
+end
+
 -- 物品属性: 由各版本的属性接口提供 (正式服 C_Item.GetItemStats, 5.x 为全局 GetItemStats)
 -- 不从鼠标提示里解析数值: 两端客户端的提示文案都不统一 (正式服的附魔只给名称不给数值,
 -- 经典旧世多为"装备: 提高XXX的效果最多XX点"这类描述), 逐行正则既拿不全也容易误判

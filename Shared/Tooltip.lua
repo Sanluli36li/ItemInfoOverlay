@@ -462,10 +462,10 @@ function Module:INSPECT_READY(guid)
         return
     end
 
-    -- 目标已经离开观察范围时这个调用会失败, 保证不把错误抛进事件循环
-    local GetInspectItemLevel = Compat.API.GetInspectItemLevel
-    local ok, itemLevel = GetInspectItemLevel and pcall(GetInspectItemLevel, unit)
-    if ok and itemLevel and itemLevel > 0 then
+    -- 目标已经离开观察范围时读取会失败, 旧一点的客户端又根本没有观察装等接口,
+    -- 交给 Utils 走"接口 → 逐个槽位算平均"的兜底
+    local itemLevel = Utils.GetUnitAverageItemLevel(unit)
+    if itemLevel and itemLevel > 0 then
         StoreItemLevel(guid, itemLevel)
         RefreshTooltipsForGuid(guid)
     end
