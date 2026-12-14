@@ -4,6 +4,11 @@ local Module = ItemInfoOverlay:NewModule("weeklyRewards")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 
+-- 宏伟宝库只在正式服存在, 怀旧服没有这个界面, 连事件都不注册
+if not ItemInfoOverlay.IsMainlineClient then
+    return
+end
+
 local hookedFrames = {}
 
 local function CreateObstruction(frame)

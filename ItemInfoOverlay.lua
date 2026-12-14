@@ -153,13 +153,18 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
     local type, metaData, id, name = Utils.GetLinkTypeAndID(itemLink)
 
+    -- 史诗钥石判定: 怀旧服没有 C_Item.IsItemKeystoneByID, 只有同名全局别名
+    local IsKeystoneByID = C_Item.IsItemKeystoneByID or _G.IsItemKeystoneByID
+
     if type == "item" then
         local itemName, _, itemQuality, _, _, itemType, itemSubType,
         itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
         expacID, setID, isCraftingReagent = C_Item.GetItemInfo(itemLink)
 
         dataReady = itemName ~= nil
-        isCosmetic = C_Item.IsCosmeticItem(itemLink)
+        -- 装饰品标记: 怀旧服没有 C_Item.IsCosmeticItem, 退回全局别名 (可能有也可能没有)
+        local IsCosmeticItem = C_Item.IsCosmeticItem or _G.IsCosmeticItem
+        isCosmetic = IsCosmeticItem and IsCosmeticItem(itemLink)
 
         local bonding, spellKnown
         if tooltipInfo and tooltipInfo.type == Enum.TooltipDataType.Item and tooltipInfo.lines then
@@ -197,7 +202,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
             else
                 itemTypeText = itemSubType
             end
-        elseif classID == Enum.ItemClass.Reagent and subclassID == Enum.ItemReagentSubclass.ContextToken then
+        elseif Enum.ItemReagentSubclass and classID == Enum.ItemClass.Reagent and subclassID == Enum.ItemReagentSubclass.ContextToken then
             -- 珍玩 套装兑换物(以及暗影国度的武器兑换物)
             itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         elseif classID == Enum.ItemClass.Recipe then
@@ -213,24 +218,25 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
                 itemTypeText = TOY
             end
         elseif classID == Enum.ItemClass.Miscellaneous then
-            if subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic and itemLevel and itemLevel > 1 and itemStackCount == 1 then
+            local miscSubclass = Enum.ItemMiscellaneousSubclass
+            if miscSubclass and subclassID == miscSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic and itemLevel and itemLevel > 1 and itemStackCount == 1 then
                 -- 史诗品质垃圾 且只能堆叠一个 且物品等级大于1: 大概率是套装兑换物 显示装等
                 itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
-            elseif subclassID == Enum.ItemMiscellaneousSubclass.CompanionPet then
+            elseif miscSubclass and subclassID == miscSubclass.CompanionPet then
                 -- 战斗宠物
                 itemTypeText = PET
-            elseif subclassID == Enum.ItemMiscellaneousSubclass.Mount then
+            elseif miscSubclass and subclassID == miscSubclass.Mount then
                 -- 坐骑
                 itemTypeText = itemSubType
             end
-        elseif C_Item.IsItemKeystoneByID(id) then
+        elseif IsKeystoneByID and IsKeystoneByID(id) then
             -- 史诗钥石 (偶尔有物品形式的：比如队友拾取的)
             local itemID, mapID, level, affix1, affix2, affix3, affix4 = strsplit(":", metaData)
             local r, g, b = 1, 1, 1
 
             if ItemInfoOverlay:GetConfig("color.itemLevel")  == 1 then
                 r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
-            elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 then
+            elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor then
                 r, g, b = C_ChallengeMode.GetKeystoneLevelRarityColor(level):GetRGB()
             end
 
@@ -263,7 +269,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
         if ItemInfoOverlay:GetConfig("color.itemLevel")  == 1 then
             r, g, b = Utils.GetRGBAFromHexColor(ItemInfoOverlay:GetConfig("color.itemLevel.custom"))
-        elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 then
+        elseif ItemInfoOverlay:GetConfig("color.itemLevel")  == 2 and C_ChallengeMode and C_ChallengeMode.GetKeystoneLevelRarityColor then
             r, g, b = C_ChallengeMode.GetKeystoneLevelRarityColor(level):GetRGB()
         end
 
@@ -376,12 +382,15 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         local tooltipInfo
-        if itemLocation:IsBagAndSlot() then
-            tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
-        elseif itemLocation:IsEquipmentSlot() then
-            tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
-        else
-            tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+        -- 怀旧服没有 C_TooltipInfo, 拿不到提示数据时由下面走装等兜底
+        if C_TooltipInfo then
+            if itemLocation:IsBagAndSlot() then
+                tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
+            elseif itemLocation:IsEquipmentSlot() then
+                tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
+            else
+                tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+            end
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -410,7 +419,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
             return
         end
 
-        local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
         if not itemLevel then
@@ -867,13 +876,32 @@ do
     end
 
     -- 分开的小包 (同上, 经典服的背包还是 ContainerFrame_GenerateFrame 的老结构)
-    -- TODO(classic): 经典服改钩全局 ContainerFrame_Update(frame), 用 frame:GetID() / button:GetID() 组 ItemLocation
     if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
         for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
             if frame.UpdateItems then
                 hooksecurefunc(frame, "UpdateItems", ContainerFrameUpdateItems)
             end
         end
+    end
+
+    -- 经典服(1.15.x/2.5.x/5.5.x)的背包: 每次刷新走全局 ContainerFrame_Update,
+    -- 按钮只带格子号, 用 frame:GetID() (背包号) 与 button:GetID() (格号) 自己组 ItemLocation
+    local function ContainerFrameUpdateItemsClassic(frame)
+        local bag = frame:GetID()
+        for i = 1, frame.size or 0 do
+            local button = _G[frame:GetName().."Item"..i]
+            if button then
+                if not Module:GetConfig("frames.blizzard.container") then
+                    Utils.GetItemInfoOverlay(button, false)
+                else
+                    Utils.GetItemInfoOverlay(button, "Container"):SetItemFromLocation(ItemLocation:CreateFromBagAndSlot(bag, button:GetID()))
+                end
+            end
+        end
+    end
+
+    if type(ContainerFrame_Update) == "function" then
+        hooksecurefunc("ContainerFrame_Update", ContainerFrameUpdateItemsClassic)
     end
 
     -- 设置里重新启用背包浮层后, 立即刷新当前打开的背包
@@ -889,25 +917,36 @@ do
                 end
             end
         end
+
+        -- 经典服: 现成的 ContainerFrame1..12 里挑显示中的那个
+        for i = 1, 12 do
+            local frame = _G["ContainerFrame"..i]
+            if frame and frame:IsShown() and frame.size then
+                ContainerFrameUpdateItemsClassic(frame)
+            end
+        end
     end
 end
 
 -- 银行
 do
-    --[[
-    -- 银行界面 已于11.2.0移除
-    -- 这段先留着，如果移植到怀旧服估计能用上
-    hooksecurefunc("BankFrameItemButton_Update", function(button)
-        -- 银行/材料银行
-        if button.isBag  then
+    -- 经典服(1.15.x/2.5.x/5.5.x)的银行: 只有 BankFrameItemButton_Update(button), 按钮本身没有 ItemLocation
+    if type(BankFrameItemButton_Update) == "function" then
+        hooksecurefunc("BankFrameItemButton_Update", function(button)
             -- 过滤银行背包栏
-            return
-        end
-        local bag = button:GetParent():GetID()
-        local slot = button:GetID()
-        Utils.GetItemInfoOverlay(button):SetItemFromLocation(ItemLocation:CreateFromBagAndSlot(bag, slot))
-    end)
-    ]]
+            if button.isBag then
+                return
+            end
+
+            local bag = button:GetParent():GetID()
+            local slot = button:GetID()
+            if not Module:GetConfig("frames.blizzard.bank") then
+                Utils.GetItemInfoOverlay(button, false)
+            else
+                Utils.GetItemInfoOverlay(button, "Bank"):SetItemFromLocation(ItemLocation:CreateFromBagAndSlot(bag, slot))
+            end
+        end)
+    end
 
     local function BankPanelUpdateItems(frame)
         for button in frame:EnumerateValidItems() do
@@ -919,7 +958,7 @@ do
         end
     end
 
-    -- BankPanel 是 11.x 的银行界面, 经典服不存在 (经典服走上面注释掉的 BankFrameItemButton_Update)
+    -- BankPanel 是 11.x 的银行界面, 经典服不存在 (经典服走上面的 BankFrameItemButton_Update)
     if BankPanel and BankPanel.GenerateItemSlotsForSelectedTab then
         hooksecurefunc(BankPanel, "GenerateItemSlotsForSelectedTab", BankPanelUpdateItems)
     end
@@ -1024,9 +1063,10 @@ local function UpdateGroupLootFrames()
             if not enabled then
                 Module:ReleaseItemInfoOverlay(frame.IconFrame)
             else
-                local itemLink = GetLootRollItemLink(frame.rollID)
+                -- 怀旧服没有 GetLootRollItemLink, 取不到链接就跳过
+                local itemLink = GetLootRollItemLink and GetLootRollItemLink(frame.rollID)
                 if itemLink then
-                    local tooltipInfo = C_TooltipInfo.GetLootRollItem(frame.rollID)
+                    local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetLootRollItem(frame.rollID)
                     local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
                     Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemData(itemLink, tooltipInfo, itemLevel)
                 end

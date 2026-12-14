@@ -38,7 +38,9 @@ local CONFIG_BACKDROP_ALPHA = "backdrop.alpha"
 local CONFIG_ENCHANT_AND_SOCKETS = "enchantAndSockets.enable"
 
 local ITEM_LEVEL_AND_SPEC_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d", "%%.1f").."|r %s%s%s|r\n "
-local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d", "%%.1f").."|r %s%s%s|r\n|cffffd200"..ITEM_UPGRADE_PVP_ITEM_LEVEL_STAT_FORMAT:gsub("%%d", "%%.1f").."|r\n "
+-- 怀旧服没有 PVP 装等这一行, 该全局字符串为 nil, 此时不生成双行格式
+local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = ITEM_UPGRADE_PVP_ITEM_LEVEL_STAT_FORMAT and
+    "|cffffd200"..ITEM_LEVEL:gsub("%%d", "%%.1f").."|r %s%s%s|r\n|cffffd200"..ITEM_UPGRADE_PVP_ITEM_LEVEL_STAT_FORMAT:gsub("%%d", "%%.1f").."|r\n "
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
@@ -466,14 +468,19 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
     if itemLink then
 
-        itemLevel = itemLevel or Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo.GetInventoryItem(unit, slot))
+        itemLevel = itemLevel or Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo and C_TooltipInfo.GetInventoryItem(unit, slot))
+        if not itemLevel then
+            -- 怀旧服没有 C_TooltipInfo, 装等走物品数据兜底
+            itemLevel = Utils.GetItemLevelFallback(itemLink)
+        end
 
         if itemLevel and Module:GetConfig(CONFIG_ITEM_LEVEL_COLOR) then
             itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         end
 
         -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
-        local stats = C_Item.GetItemStats(itemLink)
+        -- 怀旧服没有 C_Item.GetItemStats, 取不到就只画装等
+        local stats = C_Item.GetItemStats and C_Item.GetItemStats(itemLink)
         if Module:GetConfig(CONFIG_STAT_ICON) then
             self:ToggleStats(stats)
         else
@@ -483,7 +490,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
         self.ItemLevel:SetText(itemLevel)
 
         if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
-            local itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
+            local itemUpgradeInfo = C_Item.GetItemUpgradeInfo and C_Item.GetItemUpgradeInfo(itemLink)
             if itemUpgradeInfo and itemUpgradeInfo.trackString then
                 self.ItemLink:SetWidth(itemLinkWidth)
 
@@ -805,11 +812,11 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
                 expacID, setID, isCraftingReagent = C_Item.GetItemInfo(link)
 
-                local tooltipInfo = C_TooltipInfo.GetInventoryItem(self.unit, i)
+                local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetInventoryItem(self.unit, i)
                 local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
                 if not itemLevel then
-                    itemLevel = C_Item.GetDetailedItemLevelInfo(link)
+                    itemLevel = Utils.GetItemLevelFallback(link)
                 end
 
                 if itemLevel then
@@ -930,7 +937,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                         local loc = select(9, C_Item.GetItemInfo(link))
                         if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
                             -- 装等取主手栏位(16)的提示数据: 当前槽是空的, 提示里没有可用数值
-                            local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))
+                            local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo and C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))
 
                             if itemLevel then
                                 -- 补上"另一只手"那一份
@@ -968,7 +975,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
             for id, num in pairs(itemSets) do
                 local setName = C_Item.GetItemSetInfo(id)
-                local maxNum = #C_LootJournal.GetItemSetItems(id)
+                local maxNum = (C_LootJournal and C_LootJournal.GetItemSetItems and #C_LootJournal.GetItemSetItems(id)) or 0
                 local color = "ffffffff"
                 if itemSetsBonus[id] then
                     if itemSetsBonus[id][1] == 0 then
@@ -1050,7 +1057,7 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
         specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)
     end
 
-    if pvpItemLevel and pvpItemLevel > itemLevel then
+    if ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT and pvpItemLevel and pvpItemLevel > itemLevel then
         self.SubTitle:SetFormattedText(ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT, itemLevel, hexColorMarkup, specName or "", className, pvpItemLevel)
     else
         self.SubTitle:SetFormattedText(ITEM_LEVEL_AND_SPEC_FORMAT, itemLevel, hexColorMarkup, specName or "", className)

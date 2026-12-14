@@ -3,8 +3,8 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 local L = ItemInfoOverlay.Locale
 
-Module.HAS_ITEM_UPGRADE_TRACK = true
-Module.HAS_PVP_ITEM_LEVEL = true
+Module.HAS_ITEM_UPGRADE_TRACK = ItemInfoOverlay.IsMainlineClient
+Module.HAS_PVP_ITEM_LEVEL = ItemInfoOverlay.IsMainlineClient
 Module.HAS_MASTERY_COEFFICIENT = true
 
 -- 百分比列格式

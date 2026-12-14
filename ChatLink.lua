@@ -26,6 +26,11 @@ local function GetItemTooltipData(itemLink, metaData)
         return data
     end
 
+    -- 怀旧服没有 C_TooltipInfo, 拿不到数据就不做链接增强
+    if not (C_TooltipInfo and Enum and Enum.TooltipDataType) then
+        return
+    end
+
     local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
     if not tooltipInfo or tooltipInfo.type ~= Enum.TooltipDataType.Item or not tooltipInfo.lines then
         -- 没拿到有效数据时不缓存, 之后还能再试

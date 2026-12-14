@@ -631,18 +631,22 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         local itemLink = C_Item.GetItemLink(itemLocation)
 
         local tooltipInfo
-        if itemLocation:IsBagAndSlot() then
-            tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
-        elseif itemLocation:IsEquipmentSlot() then
-            tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
-        else
-            tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+        -- 怀旧服没有 C_TooltipInfo, 拿不到提示数据时由下面走装等兜底
+        if C_TooltipInfo then
+            if itemLocation:IsBagAndSlot() then
+                tooltipInfo = C_TooltipInfo.GetBagItem(itemLocation:GetBagAndSlot())
+            elseif itemLocation:IsEquipmentSlot() then
+                tooltipInfo = C_TooltipInfo.GetInventoryItem("player", itemLocation:GetEquipmentSlot())
+            else
+                tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+            end
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
         if not itemLevel then
-            itemLevel = C_Item.GetCurrentItemLevel(itemLocation)
+            -- 提示里取不到装等时, 由物品数据兜底 (GetCurrentItemLevel 不可用会回落到 GetItemInfo)
+            itemLevel = Utils.GetItemLevelFallback(itemLink, itemLocation)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
@@ -660,12 +664,12 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromLink(itemLink)
         self.itemLink = itemLink
         self.unit = nil
 
-        local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
         if not itemLevel then
-            itemLevel = C_Item.GetDetailedItemLevelInfo(itemLink)
+            itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
@@ -686,7 +690,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromUnitInventory(unit, sl
     local itemLink = GetInventoryItemLink(unit, slotID)
 
     if itemLink then
-        local tooltipInfo = C_TooltipInfo.GetInventoryItem(unit, slotID)
+        local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetInventoryItem(unit, slotID)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 

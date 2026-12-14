@@ -76,6 +76,7 @@ end
 local function IsLegacyBonusIgnored(bonusInfo)
     return ItemInfoOverlay:GetConfig("color.itemLevel.itemUpgrade.ignoreLegacy")
         and bonusInfo.season
+        and C_SeasonInfo and C_SeasonInfo.GetCurrentDisplaySeasonID
         and bonusInfo.season < C_SeasonInfo.GetCurrentDisplaySeasonID()
 end
 
@@ -83,7 +84,8 @@ end
 local function GetEquippableTrackStringID(itemLink)
     local itemUpgradeInfo = itemUpgradeInfoCache[itemLink]
     if itemUpgradeInfo == nil then
-        itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
+        -- 怀旧服没有 C_Item.GetItemUpgradeInfo, 缓存成 false 免得每次都重查
+        itemUpgradeInfo = C_Item.GetItemUpgradeInfo and C_Item.GetItemUpgradeInfo(itemLink)
         itemUpgradeInfoCache[itemLink] = itemUpgradeInfo or false
     end
 
@@ -109,7 +111,7 @@ end
 
 -- 珍玩 / 套装兑换物: 按鼠标提示里的难度行推断
 local function GetTokenTrackStringID(itemLink)
-    local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
+    local tooltipInfo = C_TooltipInfo and C_TooltipInfo.GetHyperlink(itemLink)
     local line = tooltipInfo and tooltipInfo.lines and tooltipInfo.lines[2]
     if not line then
         return nil
@@ -137,8 +139,8 @@ function Utils.GetItemUpgradeTrackColor(info, r, g, b)
     local trackStringID
     if C_Item.IsEquippableItem(info.itemLink) then
         trackStringID = GetEquippableTrackStringID(info.itemLink)
-    elseif (info.classID == Enum.ItemClass.Reagent and info.subclassID == Enum.ItemReagentSubclass.ContextToken)
-        or (info.classID == Enum.ItemClass.Miscellaneous and info.subclassID == Enum.ItemMiscellaneousSubclass.Junk and info.itemQuality >= Enum.ItemQuality.Epic) then
+    elseif (Enum.ItemReagentSubclass and info.classID == Enum.ItemClass.Reagent and info.subclassID == Enum.ItemReagentSubclass.ContextToken)
+        or (Enum.ItemMiscellaneousSubclass and info.classID == Enum.ItemClass.Miscellaneous and info.subclassID == Enum.ItemMiscellaneousSubclass.Junk and info.itemQuality >= Enum.ItemQuality.Epic) then
         trackStringID = GetTokenTrackStringID(info.itemLink)
     end
 
@@ -204,6 +206,11 @@ local COMBAT_RATINGS = {
 }
 
 function Utils.UpdateCombatStatsRatings()
+    -- 怀旧服没有 GetCombatRatingBonusForCombatRatingValue, 百分比列取不到数据, 直接跳过
+    if type(GetCombatRatingBonusForCombatRatingValue) ~= "function" then
+        return
+    end
+
     local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
 
     if not statsRatings then
@@ -330,7 +337,7 @@ end
 -- 装备自带的插槽不在这里统计。
 function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
     local itemEquipLoc, _, _, _, _, _, expansionID = select(9, C_Item.GetItemInfo(itemLink))
-    local seasonID = C_SeasonInfo.GetCurrentDisplaySeasonID()
+    local seasonID = C_SeasonInfo and C_SeasonInfo.GetCurrentDisplaySeasonID and C_SeasonInfo.GetCurrentDisplaySeasonID()
     local maxSocketInfo
 
     if seasonID and EQUIP_LOC_MAX_SOCKETS.season[seasonID] and EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc] and itemLevel >= EQUIP_LOC_MAX_SOCKETS.season[seasonID].minItemLevel then
