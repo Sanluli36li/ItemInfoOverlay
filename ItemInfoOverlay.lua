@@ -773,7 +773,9 @@ hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, s
     Module:ReleaseItemInfoOverlay(button)
 end)
 
-hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality, itemIDOrLink, suppressOverlays, isBound)
+-- 经典服(1.15.x / 2.5.x / 5.5.x)的 ItemButtonMixin 只有 SetItemLocation/GetItemLocation 等方法,
+-- 没有 SetItemButtonQuality, 直接 hook 会在加载期报"non-existing function"
+local function ItemButtonMixinSetItemButtonQuality(button, quality, itemIDOrLink, suppressOverlays, isBound)
     if BaganatorButtons.Handle(button, itemIDOrLink) then
         return
     end
@@ -818,7 +820,11 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
         end
     end
     Module:ReleaseItemInfoOverlay(button)
-end)
+end
+
+if ItemButtonMixin and ItemButtonMixin.SetItemButtonQuality then
+    hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", ItemButtonMixinSetItemButtonQuality)
+end
 
 -- 清空格子: 背包类插件(如 EllesmereUIBags)把格子清空时只调 SetItemButtonTexture(nil) 与 SetItemButtonCount(0),
 -- 不会走 SetItemButtonQuality, 不跟着释放浮层的话, 移动物品后旧信息会留在原来的格子上
@@ -855,12 +861,19 @@ do
         end
     end
 
-    -- 联合的大包
-    hooksecurefunc(ContainerFrameCombinedBags, "UpdateItems", ContainerFrameUpdateItems)
+    -- 联合的大包 (10.0+ 的背包系统, 经典服没有)
+    if ContainerFrameCombinedBags and ContainerFrameCombinedBags.UpdateItems then
+        hooksecurefunc(ContainerFrameCombinedBags, "UpdateItems", ContainerFrameUpdateItems)
+    end
 
-    -- 分开的小包
-    for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
-        hooksecurefunc(frame, "UpdateItems", ContainerFrameUpdateItems)
+    -- 分开的小包 (同上, 经典服的背包还是 ContainerFrame_GenerateFrame 的老结构)
+    -- TODO(classic): 经典服改钩全局 ContainerFrame_Update(frame), 用 frame:GetID() / button:GetID() 组 ItemLocation
+    if ContainerFrameContainer and ContainerFrameContainer.ContainerFrames then
+        for _, frame in ipairs(ContainerFrameContainer.ContainerFrames) do
+            if frame.UpdateItems then
+                hooksecurefunc(frame, "UpdateItems", ContainerFrameUpdateItems)
+            end
+        end
     end
 
     -- 设置里重新启用背包浮层后, 立即刷新当前打开的背包
@@ -906,12 +919,18 @@ do
         end
     end
 
-    hooksecurefunc(BankPanel, "GenerateItemSlotsForSelectedTab", BankPanelUpdateItems)
-    hooksecurefunc(BankPanel, "RefreshAllItemsForSelectedTab", BankPanelUpdateItems)
+    -- BankPanel 是 11.x 的银行界面, 经典服不存在 (经典服走上面注释掉的 BankFrameItemButton_Update)
+    if BankPanel and BankPanel.GenerateItemSlotsForSelectedTab then
+        hooksecurefunc(BankPanel, "GenerateItemSlotsForSelectedTab", BankPanelUpdateItems)
+    end
+    if BankPanel and BankPanel.RefreshAllItemsForSelectedTab then
+        hooksecurefunc(BankPanel, "RefreshAllItemsForSelectedTab", BankPanelUpdateItems)
+    end
 end
 
--- 装备选择器
-hooksecurefunc("EquipmentFlyout_UpdateItems", function()
+-- 装备选择器: EquipmentFlyout 只在 Cata/Mists 客户端加载 (Vanilla/TBC 的 toc 里没有 EquipmentFlyout.xml)
+-- TODO(classic): 经典旧世 / TBC 没有装备选择器, MoP 可以原样沿用下面的逻辑
+local function UpdateEquipmentFlyoutOverlays()
     local flyoutSettings = EquipmentFlyoutFrame.button:GetParent().flyoutSettings
     for _, button in ipairs(EquipmentFlyoutFrame.buttons) do
         if not Module:GetConfig("frames.blizzard.equipmentFlyout") then
@@ -934,7 +953,11 @@ hooksecurefunc("EquipmentFlyout_UpdateItems", function()
             Module:ReleaseItemInfoOverlay(button)
         end
     end
-end)
+end
+
+if type(EquipmentFlyout_UpdateItems) == "function" then
+    hooksecurefunc("EquipmentFlyout_UpdateItems", UpdateEquipmentFlyoutOverlays)
+end
 
 -- 商人界面
 hooksecurefunc("MerchantFrameItem_UpdateQuality", function(button, link, isBound)
@@ -1012,7 +1035,11 @@ local function UpdateGroupLootFrames()
     end
 end
 
-hooksecurefunc("GroupLootContainer_OpenNewFrame", UpdateGroupLootFrames)
+-- 零售是 GroupLootContainer_OpenNewFrame; 经典服是 GroupLootFrame_OpenNewFrame
+-- TODO(classic): 经典服改成钩 GroupLootFrame_OpenNewFrame, 且链接来源要换 (GetLootRollItemLink / C_TooltipInfo 都没有)
+if type(GroupLootContainer_OpenNewFrame) == "function" then
+    hooksecurefunc("GroupLootContainer_OpenNewFrame", UpdateGroupLootFrames)
+end
 
 function Module:RefreshGroupLootOverlays()
     UpdateGroupLootFrames()

@@ -232,7 +232,8 @@ end
 --------------------
 --- 鼠标提示信息解析
 --------------------
-local PVP_ITEM_LEVEL_TOOLTIP_PATTERN = PVP_ITEM_LEVEL_TOOLTIP:gsub("%%d", "(%%d+)")
+-- 该全局字符串只在零售 / 无限服存在, 经典服为 nil, 不能无条件 :gsub 否则整个文件加载失败
+local PVP_ITEM_LEVEL_TOOLTIP_PATTERN = PVP_ITEM_LEVEL_TOOLTIP and PVP_ITEM_LEVEL_TOOLTIP:gsub("%%d", "(%%d+)")
 
 function Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
     if tooltipInfo and tooltipInfo.lines then
@@ -241,7 +242,7 @@ function Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
             if line.type == Enum.TooltipDataLineType.ItemLevel then
                 itemLevel = line.actualItemLevel or line.itemLevel
                 currentItemLevel = line.itemLevel
-            elseif not pvpItemLevel and line.leftText:match(PVP_ITEM_LEVEL_TOOLTIP_PATTERN) then
+            elseif PVP_ITEM_LEVEL_TOOLTIP_PATTERN and not pvpItemLevel and line.leftText:match(PVP_ITEM_LEVEL_TOOLTIP_PATTERN) then
                 pvpItemLevel = line.leftText:match(PVP_ITEM_LEVEL_TOOLTIP_PATTERN)
             end
         end

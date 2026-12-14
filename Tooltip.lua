@@ -387,7 +387,9 @@ local function ScheduleInspect(tooltip, guid)
     end)
 end
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
+-- 经典旧世(client 1.15.x)的 Blizzard_SharedXMLGame.toc 明确 ExcludeLoadGameType vanilla,
+-- TooltipDataHandler 不加载, TooltipDataProcessor 不存在; 先定义回调, 注册时再判空
+local function OnUnitTooltipPostCall(tooltip, data)
     -- tooltip 是复用的: 先停掉上一批行的补点动画并清引用, 免得刷新或动画打到别人的行上
     SetLinePending(tooltip.iioLevelLine, false)
     SetLinePending(tooltip.iioTalentLine, false)
@@ -434,7 +436,12 @@ TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tool
     end
 
     RefreshTooltip(tooltip)
-end)
+end
+
+local TOOLTIP_TYPE_UNIT = Enum.TooltipDataType and Enum.TooltipDataType.Unit
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and TOOLTIP_TYPE_UNIT then
+    TooltipDataProcessor.AddTooltipPostCall(TOOLTIP_TYPE_UNIT, OnUnitTooltipPostCall)
+end
 
 function Module:INSPECT_READY(guid)
     -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存

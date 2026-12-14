@@ -39,4 +39,4 @@ Mainline\EquipmentSummary.lua
 
 ChatLink.lua
 Tooltip.lua
-Mainline\WeeklyRewards.lua 
+Mainline\WeeklyRewards.lua
