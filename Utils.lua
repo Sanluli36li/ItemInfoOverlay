@@ -272,11 +272,28 @@ end
 -- 不从鼠标提示里解析数值: 两端客户端的提示文案都不统一 (正式服的附魔只给名称不给数值,
 -- 经典旧世多为"装备: 提高XXX的效果最多XX点"这类描述), 逐行正则既拿不全也容易误判
 function Utils.GetItemStats(itemLink)
-    if not (C_Item and C_Item.GetItemStats and itemLink) then
+    if not itemLink then
         return nil
     end
 
-    local apiStats = C_Item.GetItemStats(itemLink)
+    local apiStats
+    if C_Item and C_Item.GetItemStats then
+        -- 正式服
+        apiStats = C_Item.GetItemStats(itemLink)
+    elseif type(_G.GetItemStats) == "function" then
+        -- 5.x 的全局版本: 一般直接吃链接, 少数客户端要求传一个空表让它填
+        local ok, stats = pcall(_G.GetItemStats, itemLink)
+        if ok and type(stats) == "table" then
+            apiStats = stats
+        else
+            local container = {}
+            local ok2 = pcall(_G.GetItemStats, itemLink, container)
+            if ok2 and next(container) then
+                apiStats = container
+            end
+        end
+    end
+
     if not apiStats then
         return nil
     end
@@ -286,6 +303,15 @@ function Utils.GetItemStats(itemLink)
         if type(stat) == "string" and type(value) == "number" then
             stats = stats or {}
             stats[stat] = value
+
+            -- 5.x 的战斗属性键不带 _SHORT 后缀 (ITEM_MOD_CRIT_RATING / ITEM_MOD_HIT_RATING 等),
+            -- 而属性行统一按 _SHORT 写, 这里把两种写法互相当别名补一份, 下游按固定键取即可
+            if strfind(stat, "^ITEM_MOD_") then
+                local alias = strfind(stat, "_SHORT$") and strsub(stat, 1, -7) or (stat.."_SHORT")
+                if stats[alias] == nil then
+                    stats[alias] = value
+                end
+            end
 
             -- 主属性: 力量/敏捷/智力 里数值最高的那项 (单件装备通常只有一项)
             if stat == "ITEM_MOD_STRENGTH_SHORT" or stat == "ITEM_MOD_AGILITY_SHORT" or stat == "ITEM_MOD_INTELLECT_SHORT" then
@@ -297,6 +323,24 @@ function Utils.GetItemStats(itemLink)
     end
 
     return stats, primaryStat
+end
+
+--- 属性行的标签文案: 不同版本里属性键带不带 _SHORT 不一致, 两种写法都试一次
+function Utils.GetStatLabel(key)
+    if type(key) ~= "string" then
+        return nil
+    end
+
+    local label = _G[key]
+    if label then
+        return label
+    end
+
+    if strfind(key, "_SHORT$") then
+        return _G[strsub(key, 1, -7)]
+    end
+
+    return _G[key.."_SHORT"]
 end
 
 --------------------

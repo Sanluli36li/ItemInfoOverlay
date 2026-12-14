@@ -79,7 +79,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
 
     for _, row in ipairs(def.rows) do
         local key = row.primary and primaryStat or row.key
-        local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and _G[key])
+        local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and Utils.GetStatLabel(key))
         if label then
             local value = totalStats[key] or 0
             if not row.optional or value > 0 then
@@ -988,7 +988,12 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
                 if setName then
-                    text = text..format("    %s (|c%s%d|r/%d)\n", setName, color, num, maxNum)
+                    if maxNum > 0 then
+                        text = text..format("    %s (|c%s%d|r/%d)\n", setName, color, num, maxNum)
+                    else
+                        -- 怀旧服没有 C_LootJournal, 拿不到套装总件数, 只显示已装备件数
+                        text = text..format("    %s (|c%s%d|r)\n", setName, color, num)
+                    end
                 end
             end
 
