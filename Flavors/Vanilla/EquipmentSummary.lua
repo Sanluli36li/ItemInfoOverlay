@@ -2,9 +2,12 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 
--- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度
---       + 命中/爆击 + 防御技能/躲闪/招架 + 每5秒回蓝 + 五系抗性
--- 经典旧世的副属性多为固定百分比, 只有客户端登记了对应文案的行才会显示, 其余自动省略
+-- 观察对象的装备先到、天赋数据后到, 收到 INSPECT_READY 后重算一次
+Module.REFRESH_ON_INSPECT_READY = true
+
+-- 属性行沿用无限服那一套: 力量/敏捷/智力 + 耐力/精神 + 法术强度/攻击强度
+--                             + 命中/爆击/破甲 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性
+-- 经典旧世没有的属性值恒为 0, optional 行会自动省略
 Module.STAT_DEF = {
     percentColumn = false,
     rows = {
@@ -19,6 +22,7 @@ Module.STAT_DEF = {
         -- 输出向副属性
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
+        { key = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", color = "ff00ff00", optional = true },
         -- 生存向副属性
         { key = "ITEM_MOD_DEFENSE_SKILL_RATING", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_DODGE_RATING", color = "ff00ff00", optional = true },
@@ -33,14 +37,13 @@ Module.STAT_DEF = {
     },
 }
 
--- 属性图标: 四格按"同一职责的四种属性各占一格"来分配
--- 物理: 攻强 命中 爆击 力/敏; 法系: 法强 回蓝 爆击 智力; 坦克: 防等 躲闪 招架 耐力
+-- 属性图标四格沿用无限服的分配: 攻强/法强/防等, 命中/回蓝/躲闪, 爆击/招架, 破甲/精神/格挡
 Module.STAT_ICON_DEFS = {
     { "ITEM_MOD_ATTACK_POWER_SHORT", "ITEM_MOD_SPELL_POWER_SHORT", "ITEM_MOD_DEFENSE_SKILL_RATING",
       "ITEM_MOD_STRENGTH_SHORT", "ITEM_MOD_AGILITY_SHORT", "ITEM_MOD_INTELLECT_SHORT" },
     { "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_MANA_REGENERATION", "ITEM_MOD_DODGE_RATING" },
     { "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_PARRY_RATING" },
-    { "ITEM_MOD_SPIRIT_SHORT", "ITEM_MOD_STAMINA_SHORT" },
+    { "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", "ITEM_MOD_SPIRIT_SHORT", "ITEM_MOD_BLOCK_RATING" },
 }
 
 -- 设置面板预览用的装备: 经典旧世数据库里存在的传说武器
