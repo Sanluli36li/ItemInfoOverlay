@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
+local Compat = ItemInfoOverlay.Compat
 
 -- 附魔: MoP 仍是"附魔卷轴"时代, 与 WLK 基本一致 (戒指靠附魔专业, 盾牌/副手不能附)
 Utils.EquipLocCanEnchant = {
