@@ -1,7 +1,6 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("settings")
-local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
 
 local LibSharedMedia = LibStub("LibSharedMedia-3.0")
@@ -118,7 +117,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayIcon",
                     default = true,
                     isVisible = function ()
-                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
+                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
                     end
                 },
                 {
@@ -130,7 +129,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayItemLevel",
                     default = true,
                     isVisible = function ()
-                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
+                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
                     end
                 },
                 {
@@ -142,7 +141,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayItemType",
                     default = true,
                     isVisible = function ()
-                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
+                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
                     end
                 },
                 {
@@ -154,7 +153,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displaySockets",
                     default = false,
                     isVisible = function ()
-                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
+                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
                     end
                 },
                 {
@@ -166,7 +165,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.applyToGuildNews",
                     default = true,
                     isVisible = function ()
-                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
+                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
                     end
                 }
             }
