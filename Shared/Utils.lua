@@ -145,6 +145,20 @@ end
 --------------------
 --- 设置界面预览
 --------------------
+-- 经典服的 ItemButtonMixin 只有 SetItemLocation/GetItemLocation, 没有 SetItemButtonTexture
+-- 与 SetItemButtonQuality; 同名全局函数仍然在, 所以方法取不到时退回全局形式调用
+local function CallItemButton(name, button, ...)
+    local method = button[name]
+    if method then
+        return method(button, ...)
+    end
+
+    local func = rawget(_G, name)
+    if func then
+        return func(button, ...)
+    end
+end
+
 -- 用指定链接填充设置界面预览: 物品数据载入后按真实物品同步图标与品质
 -- itemID 存在时按 ID 创建 Item 对象 (比解析链接更稳妥), 链接用于读取完整数据(附魔/宝石等)
 function Utils.SetPreviewItemFromLink(overlay, button, link, itemID)
@@ -153,10 +167,10 @@ function Utils.SetPreviewItemFromLink(overlay, button, link, itemID)
         local _, _, quality, _, _, _, _, _, _, icon = Compat.API.GetItemInfo(link)
 
         if icon then
-            button:SetItemButtonTexture(icon)
+            CallItemButton("SetItemButtonTexture", button, icon)
         end
         if quality then
-            button:SetItemButtonQuality(quality)
+            CallItemButton("SetItemButtonQuality", button, quality)
         end
 
         overlay:SetItemFromLink(link)
