@@ -2,6 +2,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("chatLink")
 local Compat = ItemInfoOverlay.Compat
+local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 
 local CONFIG_CHAT_HYPERLINK_ENHANCE = "hyperlinkEnhance.enable"
@@ -102,6 +103,24 @@ local function HandleItemLink(itemLink)
         end
     end
 
+    -- 绑定类型归一 (account/equip/wue): 没有提示数据的客户端 (熊猫人/经典旧世) 退回物品数据推断
+    local bondingKind
+    local bindingEnum = Enum.TooltipDataItemBinding
+    if bonding and bindingEnum then
+        if bonding == bindingEnum.Account
+            or bonding == bindingEnum.BnetAccount
+            or bonding == bindingEnum.BindToBnetAccount then
+            bondingKind = "account"
+        elseif bonding == bindingEnum.AccountUntilEquipped
+            or bonding == bindingEnum.BindToAccountUntilEquipped then
+            bondingKind = "wue"
+        elseif bonding == bindingEnum.BindOnEquip then
+            bondingKind = "equip"
+        end
+    elseif not bonding then
+        bondingKind = Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
+    end
+
     if sockets ~= "" then
         sockets = sockets.." "
     end
@@ -141,11 +160,9 @@ local function HandleItemLink(itemLink)
             classID == Enum.ItemClass.Profession or
             (classID == Enum.ItemClass.Miscellaneous and Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic)  -- 杂项->垃圾 (史诗品质以上) (套装兑换物)
         ) then
-            if bonding == 7 then
+            if bondingKind == "equip" then
                 -- 装备后绑定
                 displayType = "|cffffffffBoE|r||"..displayType
-            elseif bonding == 10 then
-                -- 装备前战团绑定
             end
         end
 
@@ -175,13 +192,7 @@ local function HandleItemLink(itemLink)
     if IsCosmeticItem and IsCosmeticItem(itemLink) then
         -- 装饰品
         color = "ffff80ff"
-    elseif
-        bonding == Enum.TooltipDataItemBinding.Account or                   -- 战团绑定
-        bonding == Enum.TooltipDataItemBinding.BnetAccount or               -- 战网通行证绑定 (疑似弃用)
-        bonding == Enum.TooltipDataItemBinding.BindToBnetAccount or         -- 绑定至战团
-        bonding == Enum.TooltipDataItemBinding.AccountUntilEquipped or      -- 装备前战团绑定
-        bonding == Enum.TooltipDataItemBinding.BindToAccountUntilEquipped   -- 装备前战团绑定
-    then
+    elseif bondingKind == "account" or bondingKind == "wue" then
         -- 战团绑定/装备前战团绑定的物品
         color = "ff00ccff"
     elseif not canUse then
