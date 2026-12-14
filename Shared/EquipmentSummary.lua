@@ -45,7 +45,7 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = ITEM_UPGRADE_PVP_ITEM_LEVEL_STAT_FOR
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
--- 属性统计: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
+-- 属性统计: 每个版本一套行定义, 由 Standard/Forever 的补充文件填 Module.STAT_DEF
 -- percentColumn  是否需要百分比列
 -- rows           行定义, 字段:
 --   key      采集键, 与 C_Item.GetItemStats 返回的键名一致, 否则读到的恒为 0
@@ -58,10 +58,10 @@ Module.STAT_DEF = { percentColumn = false, rows = {} }
 
 -- 属性图标每一格支持多个属性: 每项是一个属性键数组, 按顺序取第一个有值的显示
 -- 数组下标对应 StatIcon1..4, 由版本文件覆盖; 写成单个字符串表示这一格只认这个属性
--- 空表默认, 由 Mainline/Forever 的补充文件填入本版本的四格定义
+-- 空表默认, 由 Standard/Forever 的补充文件填入本版本的四格定义
 Module.STAT_ICON_DEFS = {}
 
--- 正式服独有的能力, 由 Flavors/Mainline/EquipmentSummary.lua 打开
+-- 正式服独有的能力, 由 Flavors/Standard/EquipmentSummary.lua 打开
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
 Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
@@ -87,7 +87,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 labels[#labels + 1] = "    "..label..": "
                 values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
 
-                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Mainline/Utils.lua)
+                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Standard/Utils.lua)
                 local percentText = ""
                 if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                     -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
@@ -106,7 +106,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
     return table.concat(labels, "\n"), table.concat(values, "\n"), table.concat(percents, "\n")
 end
 
--- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Flavors/Mainline/EquipmentSummary.lua 填
+-- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Flavors/Standard/EquipmentSummary.lua 填
 Module.ITEM_UPGRADE_WIDTH_TEXT = {}
 
 -- 属性图标样式: 每个样式是一张 属性键 -> 图标外观 的映射表
@@ -1083,7 +1083,7 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
         hexColorMarkup = classColor:GenerateHexColorMarkup()
     end
 
-    -- 专精: 各版本的取法不同, 分别在 Flavors/Mainline/Utils.lua 与 Flavors/Forever/Utils.lua 里实现
+    -- 专精: 各版本的取法不同, 分别在 Flavors/Standard/Utils.lua 与 Flavors/Forever/Utils.lua 里实现
     local specName, specIcon
     if Utils.GetSpecNameAndIcon then
         specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)

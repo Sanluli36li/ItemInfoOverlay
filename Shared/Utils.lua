@@ -7,7 +7,7 @@ local Compat = ItemInfoOverlay.Compat
 --- 数据库
 --------------------
 
--- 物品升级轨道的 BonusID 表与轨道常量在 Flavors/Mainline/Utils.lua (正式服专有)
+-- 物品升级轨道的 BonusID 表与轨道常量在 Flavors/Standard/Utils.lua (正式服专有)
 
 -- 双唯一物品
 -- (除了"装备唯一"外, 还有其他"装备唯一: XXX"限制的物品
@@ -18,11 +18,11 @@ local DOUBLE_UNIQUENESS_DATABASE = {
     [251513] = {2, 512},    -- 神灵崇拜者的指环
 }
 
--- 可附魔的装备类型: 各版本在 Flavors/Mainline/Utils.lua 与 Flavors/Forever/Utils.lua 里填充
+-- 可附魔的装备类型: 各版本在 Flavors/Standard/Utils.lua 与 Flavors/Forever/Utils.lua 里填充
 -- 值为 true / false, 或 { 最低装等, 最高装等 }
 Utils.EquipLocCanEnchant = {}
 
--- 插槽数量表 (SOCKET_SETTING_ITEMS / EQUIP_LOC_MAX_SOCKETS) 是正式服专有数据, 见 Flavors/Mainline/Utils.lua
+-- 插槽数量表 (SOCKET_SETTING_ITEMS / EQUIP_LOC_MAX_SOCKETS) 是正式服专有数据, 见 Flavors/Standard/Utils.lua
 
 --------------------
 --- 计算结果缓存
@@ -519,7 +519,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         end
     end
 
-    -- 物品升级轨道染色 (正式服专有): 由 Flavors/Mainline/Utils.lua 实现, 返回覆盖后的颜色
+    -- 物品升级轨道染色 (正式服专有): 由 Flavors/Standard/Utils.lua 实现, 返回覆盖后的颜色
     if Utils.GetItemUpgradeTrackColor then
         r, g, b = Utils.GetItemUpgradeTrackColor({
             itemLink = itemLink,
@@ -540,7 +540,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     return prefix..tostring(itemLevel).."|r"
 end
 
--- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Flavors/Mainline/Utils.lua
+-- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Flavors/Standard/Utils.lua
 -- 调用点需要判空: Utils.CalculateStatsRatings / Utils.GetCombatStatsRatings 在无限服不存在
 
 --------------------
@@ -593,7 +593,7 @@ end
 
 
 
--- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Flavors/Mainline/Utils.lua
+-- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Flavors/Standard/Utils.lua
 -- 调用点需要判空, 或用 Compat.Caps.HAS_ITEM_SOCKETS 判断
 
 local PREFERRED_ARMOR_TYPE_BY_CLASS = {

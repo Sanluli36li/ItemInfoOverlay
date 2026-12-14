@@ -26,18 +26,18 @@ Libs\libs.xml
 Core.lua
 Compat\Compat.lua
 Shared\Utils.lua
-Flavors\Mainline\Utils.lua
+Flavors\Standard\Utils.lua
 
 Locales\locales.xml
 Shared\Settings.xml
 
 Shared\ItemInfoOverlay.xml
-Flavors\Mainline\ItemInfoOverlay.lua
+Flavors\Standard\ItemInfoOverlay.lua
 Shared\CharacterFrameOverlay.xml
-Flavors\Mainline\CharacterFrameOverlay.lua
+Flavors\Standard\CharacterFrameOverlay.lua
 Shared\EquipmentSummary.xml
-Flavors\Mainline\EquipmentSummary.lua
+Flavors\Standard\EquipmentSummary.lua
 
 Shared\ChatLink.lua
 Shared\Tooltip.lua
-Flavors\Mainline\WeeklyRewards.lua
+Flavors\Standard\WeeklyRewards.lua

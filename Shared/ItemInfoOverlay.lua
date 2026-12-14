@@ -480,7 +480,7 @@ end
 
 IIOItemInfoOverlaySettingPreviewMixin = {}
 
--- 预览物品: 由版本文件提供 (Mainline/Forever 的 ItemInfoOverlay.lua), 图标与品质都由物品数据决定
+-- 预览物品: 由版本文件提供 (Standard/Forever 的 ItemInfoOverlay.lua), 图标与品质都由物品数据决定
 Module.PREVIEW_ITEMS = nil
 
 function IIOItemInfoOverlaySettingPreviewMixin:OnLoad()

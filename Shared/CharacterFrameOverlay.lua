@@ -55,7 +55,7 @@ local EQUIPMENT_SLOTS = {
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
 
--- 版本差异由 Flavors/Mainline/CharacterFrameOverlay.lua 与 Flavors/Forever/CharacterFrameOverlay.lua 覆盖:
+-- 版本差异由 Flavors/Standard/CharacterFrameOverlay.lua 与 Flavors/Forever/CharacterFrameOverlay.lua 覆盖:
 -- 槽位表可以直接增改条目, 其余能力用下面的开关.
 Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
 
