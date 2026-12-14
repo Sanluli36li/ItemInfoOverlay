@@ -962,7 +962,7 @@ function Module:ADDON_LOADED(AddOnName)
 
             local itemLevel = Utils.GetUnitAverageItemLevel(InspectFrame.unit)
             if itemLevel then
-                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..itemLevel)
+                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..math.floor(itemLevel))
             end
             Module:UpdateAllInspectSlot()
         end)

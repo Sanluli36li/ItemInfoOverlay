@@ -465,6 +465,10 @@ function Module:INSPECT_READY(guid)
     -- 目标已经离开观察范围时读取会失败, 旧一点的客户端又根本没有观察装等接口,
     -- 交给 Utils 走"接口 → 逐个槽位算平均"的兜底
     local itemLevel = Utils.GetUnitAverageItemLevel(unit)
+    if itemLevel then
+        -- 提示行按整数显示 (与客户端角色面板一致), 取整只在这里做
+        itemLevel = math.floor(itemLevel)
+    end
     if itemLevel and itemLevel > 0 then
         StoreItemLevel(guid, itemLevel)
         RefreshTooltipsForGuid(guid)

@@ -340,8 +340,9 @@ function Utils.GetUnitAverageItemLevel(unit)
         total = total + mainHandLevel + offHandLevel
     end
 
-    -- 与客户端一致: 平均装等向下取整
-    return math.floor(total / slotCount)
+    -- 返回未取整的平均值: 装备总览按一位小数显示, 鼠标提示与观察面板按整数显示,
+    -- 取整交给调用方, 免得两处显示被同一套舍入规则绑死
+    return total / slotCount
 end
 
 -- 物品属性: 由各版本的属性接口提供 (正式服 C_Item.GetItemStats, 5.x 为全局 GetItemStats)
