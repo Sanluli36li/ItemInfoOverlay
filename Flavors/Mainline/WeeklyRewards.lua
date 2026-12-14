@@ -6,7 +6,7 @@ local L = ItemInfoOverlay.Locale
 local Compat = ItemInfoOverlay.Compat
 
 -- 宏伟宝库只在正式服存在, 怀旧服没有这个界面, 连事件都不注册
-if not Compat.Caps.IS_MAINLINE then
+if not Compat.Caps.IS_STANDARD then
     return
 end
 

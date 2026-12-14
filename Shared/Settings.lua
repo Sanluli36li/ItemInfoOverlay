@@ -11,8 +11,8 @@ local CONTROL_TYPE = LibBlzSettings.CONTROL_TYPE
 local SETTING_TYPE = LibBlzSettings.SETTING_TYPE
 
 -- LibBlzSettings 的 require 需要函数形式, 这里只是包装客户端能力常量
-local function requireMainlineClient()
-    return Compat.Caps.IS_MAINLINE
+local function requireStandardClient()
+    return Compat.Caps.IS_STANDARD
 end
 
 local function requireItemSockets()
@@ -179,7 +179,7 @@ local settings = {
             tooltip = L["weeklyRewards.obstruction.tooltip"],
             key = "weeklyRewards.obstruction.enable",
             default = false,
-            require = requireMainlineClient
+            require = requireStandardClient
         }
     },
     subCategorys = {
@@ -429,7 +429,7 @@ local settings = {
                             name = L["itemInfoOverlay.extraInfo.pvpItemLevel"],
                             key = "itemInfoOverlay.extraInfo.pvpItemLevel",
                             default = true,
-                            require = requireMainlineClient,
+                            require = requireStandardClient,
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                             end,
@@ -669,7 +669,7 @@ local settings = {
                     tooltip = L["characterFrame.pvpItemLevel.tooltip"],
                     key = "characterFrame.pvpItemLevel.enable",
                     default = true,
-                    require = requireMainlineClient,
+                    require = requireStandardClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                     end,
@@ -1255,7 +1255,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemLevel.style.tooltip"],
                     key = "equipmentSummary.itemLevel.style",
                     default = 1,
-                    require = requireMainlineClient,
+                    require = requireStandardClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:Refresh()
                         IIOEquipmentSummaryInspectFrame:Refresh()
@@ -1292,7 +1292,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemUpgradeTrack.tooltip"],
                     key = "equipmentSummary.itemUpgradeTrack.enable",
                     default = true,
-                    require = requireMainlineClient,
+                    require = requireStandardClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:UpdateAppearance()
                         IIOEquipmentSummaryInspectFrame:UpdateAppearance()
@@ -1421,7 +1421,7 @@ local settings = {
                     tooltip = L["color.itemLevel.itemUpgrade.tooltip"],
                     key = "color.itemLevel.itemUpgrade",
                     default = true,
-                    require = requireMainlineClient,
+                    require = requireStandardClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()

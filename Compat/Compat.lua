@@ -5,7 +5,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 -- 约定:
 --   1) Compat.Resolve(名字) / Compat.API.名字 返回原始实现, 客户端没有时为 nil; 不做任何返回值改造,
 --      返回结构不同的接口(如 GetItemStats)放到 Compat/Item.lua 等域封装里归一
---   2) Compat.Caps 收拢"这个客户端有没有某项能力", 取代各文件里散落的判空与 IsMainlineClient 判断
+--   2) Compat.Caps 收拢"这个客户端有没有某项能力", 取代各文件里散落的判空与客户端判断
 --   3) 热路径请在文件顶部取局部变量: local GetItemInfo = Compat.API.GetItemInfo,
 --      只有加载/首次使用时才走解析与缓存
 
@@ -186,25 +186,38 @@ local function HasRangedSlot()
 end
 
 local function ComputeCaps()
-	local mainlineProjectID = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
-	local classicProjectID = rawget(_G, "WOW_PROJECT_CLASSIC") or 2
+	local standardProjectID = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
+	local vanillaProjectID = rawget(_G, "WOW_PROJECT_CLASSIC") or 2
+	local tbcProjectID = rawget(_G, "WOW_PROJECT_BURNING_CRUSADE_CLASSIC") or 5
+	local wrathProjectID = rawget(_G, "WOW_PROJECT_WRATH_CLASSIC") or 11
+	local cataProjectID = rawget(_G, "WOW_PROJECT_CATACLYSM_CLASSIC") or 14
+	local mistsProjectID = rawget(_G, "WOW_PROJECT_MISTS_CLASSIC") or 19
 	local foreverProjectID = rawget(_G, "WOW_PROJECT_FOREVER") or 18
 
-	local isMainline = WOW_PROJECT_ID == mainlineProjectID
-	local isClassic = WOW_PROJECT_ID == classicProjectID
+	local isStandard = WOW_PROJECT_ID == standardProjectID
+	local isVanilla = WOW_PROJECT_ID == vanillaProjectID
+	local isMists = WOW_PROJECT_ID == mistsProjectID
 	local isForever = WOW_PROJECT_ID == foreverProjectID
+
+	-- 家族: 暴雪把客户端分成 mainline(正式服/无限) 与 classic(怀旧各版本) 两个家族.
+	-- 版本目录按游戏类型划分 (Flavors/Standard, Flavors/Mists ...), 家族只以标记的形式存在
+	local isClassicFamily = isVanilla or isMists
+		or WOW_PROJECT_ID == tbcProjectID or WOW_PROJECT_ID == wrathProjectID or WOW_PROJECT_ID == cataProjectID
 
 	local tooltipInfo = rawget(_G, "C_TooltipInfo")
 
 	local result = {
-		IS_MAINLINE = isMainline,
-		IS_CLASSIC = isClassic,
+		-- 游戏类型
+		IS_STANDARD = isStandard,
+		IS_VANILLA = isVanilla,
 		IS_FOREVER = isForever,
 		-- MoP Classic 的 WOW_PROJECT_ID 是 19, 与经典旧世、无限、正式服都不同
-		IS_MISTS = WOW_PROJECT_ID == 19,
+		IS_MISTS = isMists,
+		IS_MAINLINE_FAMILY = not isClassicFamily,
+		IS_CLASSIC_FAMILY = isClassicFamily,
 
 		-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
-		HAS_ITEM_SOCKETS = not (isClassic or isForever),
+		HAS_ITEM_SOCKETS = not (isVanilla or isForever),
 
 		-- 远程/圣物栏(槽位 18): 正式服与熊猫人已移除, 经典旧世与无限仍在使用,
 		-- 平均装等的槽位分母要据此 +1
@@ -221,8 +234,8 @@ local function ComputeCaps()
 
 		-- 正式服专有概念
 		HAS_UPGRADE_TRACK = Resolve("GetItemUpgradeInfo") ~= nil,
-		HAS_SOCKET_PUNCH = isMainline,
-		HAS_PVP_ITEM_LEVEL = isMainline,
+		HAS_SOCKET_PUNCH = isStandard,
+		HAS_PVP_ITEM_LEVEL = isStandard,
 
 		-- 专精
 		HAS_SPECIALIZATION = Resolve("GetSpecialization") ~= nil,
@@ -277,8 +290,9 @@ end
 -- 报告按"每行一条"生成, 既能整段打到聊天框, 也能原样写进存档给外部读取
 local function BuildReportLines()
 	local lines = {}
-	lines[#lines + 1] = format("client: WOW_PROJECT_ID=%s mainline=%s forever=%s",
-		tostring(WOW_PROJECT_ID), tostring(Compat.Caps.IS_MAINLINE), tostring(Compat.Caps.IS_FOREVER))
+	lines[#lines + 1] = format("client: WOW_PROJECT_ID=%s standard=%s forever=%s mainline_family=%s",
+		tostring(WOW_PROJECT_ID), tostring(Compat.Caps.IS_STANDARD), tostring(Compat.Caps.IS_FOREVER),
+		tostring(Compat.Caps.IS_MAINLINE_FAMILY))
 
 	for _, name in ipairs(definitionOrder) do
 		local path = Compat.GetResolvedPath(name)

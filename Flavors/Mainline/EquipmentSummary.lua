@@ -4,8 +4,8 @@ local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 local L = ItemInfoOverlay.Locale
 local Compat = ItemInfoOverlay.Compat
 
-Module.HAS_ITEM_UPGRADE_TRACK = Compat.Caps.IS_MAINLINE
-Module.HAS_PVP_ITEM_LEVEL = Compat.Caps.IS_MAINLINE
+Module.HAS_ITEM_UPGRADE_TRACK = Compat.Caps.IS_STANDARD
+Module.HAS_PVP_ITEM_LEVEL = Compat.Caps.IS_STANDARD
 Module.HAS_MASTERY_COEFFICIENT = true
 
 -- 百分比列格式

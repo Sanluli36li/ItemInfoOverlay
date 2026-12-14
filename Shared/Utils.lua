@@ -329,7 +329,7 @@ function Utils.GetUnitAverageItemLevel(unit)
         return nil
     end
 
-    if Compat.Caps.IS_MAINLINE or Compat.Caps.IS_MISTS then
+    if Compat.Caps.IS_STANDARD or Compat.Caps.IS_MISTS then
         local GetInspectItemLevel = Compat.API.GetInspectItemLevel
         if GetInspectItemLevel then
             local ok, itemLevel = pcall(GetInspectItemLevel, unit)
