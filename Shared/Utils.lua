@@ -277,7 +277,8 @@ end
 --   14 个护甲/饰品/背披槽 + 主副手 2 槽 = 16 (正式服/熊猫人)
 --   有远程/圣物栏的客户端(经典旧世/无限)再加槽位 18 = 17
 --   衬衫(4)、战旗(19)不计; 空槽按 0 计入, 所以缺装备会拉低平均值
---   双手武器同时占主副手两栏, 只算一次; 两栏都是双手武器(泰坦之握)时取较高的一件
+--   双手武器同时占主副手两栏, 它的装等按两份计入 (实测正式服/熊猫人的平均值都这么算);
+--   两栏都是双手武器(泰坦之握)时按较高的一件算两份
 -- 取数来源: 正式服/熊猫人能拿到接口值就直接用; 经典旧世/无限以槽位算法为准
 --   (无限服的观察接口返回的是按等级缩放后的"当前装等", 与物品数据不是一套, 且客户端不展示)
 local AVERAGE_ARMOR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
@@ -332,14 +333,9 @@ function Utils.GetUnitAverageItemLevel(unit)
     local mainHandLevel = SlotLevel(16) or 0
     local offHandLevel = SlotLevel(17) or 0
 
-    if mainHandLink and IsTwoHandWeapon(mainHandLink) then
-        if offHandLink and IsTwoHandWeapon(offHandLink) then
-            -- 泰坦之握: 两栏各持一把双手武器, 只计入较高的一件
-            total = total + math.max(mainHandLevel, offHandLevel)
-        else
-            -- 双手武器占满主副手, 副手位的物品不再单独计入
-            total = total + mainHandLevel
-        end
+    if (mainHandLink and IsTwoHandWeapon(mainHandLink)) or (offHandLink and IsTwoHandWeapon(offHandLink)) then
+        -- 双手武器占满主副手两栏, 按较高的一件算两份
+        total = total + math.max(mainHandLevel, offHandLevel) * 2
     else
         total = total + mainHandLevel + offHandLevel
     end

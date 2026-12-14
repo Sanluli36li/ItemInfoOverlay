@@ -166,13 +166,21 @@ local caps
 local capOverrides = {}
 
 -- 远程/圣物栏是否存在: 靠槽位名反查, 移除该栏的客户端(正式服/熊猫人)拿不到槽位
+-- 各客户端登记的名字大小写不统一, 两种写法都试
+local RANGED_SLOT_NAMES = { "RangedSlot", "RANGEDSLOT" }
+
 local function HasRangedSlot()
 	local getSlotInfo = rawget(_G, "GetInventorySlotInfo")
 	if type(getSlotInfo) ~= "function" then
 		return false
 	end
-	local ok, slotID = pcall(getSlotInfo, "RANGEDSLOT")
-	return ok and slotID ~= nil
+	for _, slotName in ipairs(RANGED_SLOT_NAMES) do
+		local ok, slotID = pcall(getSlotInfo, slotName)
+		if ok and type(slotID) == "number" then
+			return true
+		end
+	end
+	return false
 end
 
 local function ComputeCaps()

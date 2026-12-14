@@ -954,6 +954,8 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                             local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
                             local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i == 17 and 16 or 17))
 
+                            -- 没有 C_TooltipInfo 的客户端(如熊猫人)从物品数据兜底
+                            itemLevel = itemLevel or Utils.GetItemLevelFallback(link)
                             if itemLevel then
                                 -- 补上"另一只手"那一份
                                 totalItemLevel = totalItemLevel + itemLevel
@@ -969,7 +971,12 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         -- 分母是栏位总数 (含空栏位, Forever 多一个圣物/远程栏就多一格):
         -- 空栏位按 0 计入, 所以缺件会拉低平均值, 与暴雪的平均装等一致;
         -- 双手武器在上面已补成两份, 分子正好对应"每栏一件"
-        self:RefreshItemLevelAndSpec(totalItemLevel / #EQUIPMENT_SLOTS, totalPvpItemLevel / #EQUIPMENT_SLOTS)
+        -- 平均值统一走 Utils.GetUnitAverageItemLevel, 与鼠标提示/观察面板同一口径, 避免两处算法各算各的
+        local averageItemLevel = Utils.GetUnitAverageItemLevel(self.unit)
+        if not averageItemLevel then
+            averageItemLevel = totalItemLevel / #EQUIPMENT_SLOTS
+        end
+        self:RefreshItemLevelAndSpec(averageItemLevel, totalPvpItemLevel / #EQUIPMENT_SLOTS)
 
         local text = ""
 
