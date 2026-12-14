@@ -142,6 +142,23 @@ function Utils.GetItemInfoOverlay(frame, type)
     end
 end
 
+-- 没有 C_TooltipInfo 的客户端(熊猫人/经典旧世)读不到提示行里的绑定类型, 只能从物品数据推断:
+--   传家宝(品质 7)在整个账号内通用, 等同正式服的"战团绑定"
+--   bindType 2 = 装备后绑定, 3 = 使用后绑定; 7/8 是客户端里账号级绑定的取值
+local HEIRLOOM_QUALITY = (Enum.ItemQuality and Enum.ItemQuality.Heirloom) or 7
+
+function Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
+    if itemQuality == HEIRLOOM_QUALITY or bindType == 7 or bindType == 8 then
+        return "account"
+    end
+    if bindType == 2 then
+        return "equip"
+    end
+    if bindType == 3 then
+        return "wue"
+    end
+end
+
 --------------------
 --- 设置界面预览
 --------------------

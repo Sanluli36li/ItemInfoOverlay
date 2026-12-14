@@ -181,6 +181,21 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
             end
         end
 
+        -- 绑定类型归一: 提示数据里是枚举, 没有 C_TooltipInfo 的客户端(熊猫人/经典旧世)退回物品数据
+        local bondingKind
+        local bindingEnum = Enum.TooltipDataItemBinding
+        if bonding and bindingEnum then
+            if bonding == bindingEnum.Account or bonding == bindingEnum.BindToBnetAccount then
+                bondingKind = "account"
+            elseif bonding == bindingEnum.AccountUntilEquipped or bonding == bindingEnum.BindToAccountUntilEquipped then
+                bondingKind = "wue"
+            elseif bonding == bindingEnum.BindOnEquip then
+                bondingKind = "equip"
+            end
+        elseif not bonding then
+            bondingKind = Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
+        end
+
         if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession then
             if itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
                 itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
@@ -245,11 +260,11 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
             itemLevelText = format("|cff%02x%02x%02x+%d|r", r * 255, g * 255, b * 255, level)
         end
 
-        if bonding == Enum.TooltipDataItemBinding.Account or bonding == Enum.TooltipDataItemBinding.BindToBnetAccount then
+        if bondingKind == "account" then
             itemBondingText = "|cff00ccff"..L["itemInfoOverlay.bonding.btw"].."|r"
-        elseif bonding == Enum.TooltipDataItemBinding.BindOnEquip and classID ~= Enum.ItemClass.Recipe then
+        elseif bondingKind == "equip" and classID ~= Enum.ItemClass.Recipe then
             itemBondingText = "|cffffffff"..L["itemInfoOverlay.bonding.boe"] .."|r"
-        elseif bonding == Enum.TooltipDataItemBinding.AccountUntilEquipped or bonding == Enum.TooltipDataItemBinding.BindToAccountUntilEquipped then
+        elseif bondingKind == "wue" then
             itemBondingText = "|cff00ccff"..L["itemInfoOverlay.bonding.wue"] .."|r"
         end
 
