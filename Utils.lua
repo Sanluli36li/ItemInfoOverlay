@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:NewModule("utils")
+local Compat = ItemInfoOverlay.Compat
 
 --------------------
 --- 数据库
@@ -253,22 +254,24 @@ end
 
 -- 装等兜底: 部分客户端(如无限)的物品提示不显示物品等级, 提示里取不到时改从物品数据取
 function Utils.GetItemLevelFallback(itemLink, itemLocation)
-    if itemLocation then
-        local ok, itemLevel = pcall(C_Item.GetCurrentItemLevel, itemLocation)
+    local GetCurrentItemLevel = Compat.API.GetCurrentItemLevel
+    if itemLocation and GetCurrentItemLevel then
+        local ok, itemLevel = pcall(GetCurrentItemLevel, itemLocation)
         if ok and itemLevel and itemLevel > 0 then
             return itemLevel
         end
     end
 
-    if itemLink then
-        local _, _, _, itemLevel = C_Item.GetItemInfo(itemLink)
+    local GetItemInfo = Compat.API.GetItemInfo
+    if itemLink and GetItemInfo then
+        local _, _, _, itemLevel = GetItemInfo(itemLink)
         if itemLevel and itemLevel > 0 then
             return itemLevel
         end
     end
 end
 
--- 物品属性: 全部由 C_Item.GetItemStats 提供
+-- 物品属性: 由各版本的属性接口提供 (正式服 C_Item.GetItemStats, 5.x 为全局 GetItemStats)
 -- 不从鼠标提示里解析数值: 两端客户端的提示文案都不统一 (正式服的附魔只给名称不给数值,
 -- 经典旧世多为"装备: 提高XXX的效果最多XX点"这类描述), 逐行正则既拿不全也容易误判
 function Utils.GetItemStats(itemLink)
@@ -276,21 +279,21 @@ function Utils.GetItemStats(itemLink)
         return nil
     end
 
+    local GetItemStats = Compat.API.GetItemStats
+    if not GetItemStats then
+        return nil
+    end
+
+    -- 多数客户端直接吃链接; 少数要求传一个空表让它填, 两种签名都试一次
     local apiStats
-    if C_Item and C_Item.GetItemStats then
-        -- 正式服
-        apiStats = C_Item.GetItemStats(itemLink)
-    elseif type(_G.GetItemStats) == "function" then
-        -- 5.x 的全局版本: 一般直接吃链接, 少数客户端要求传一个空表让它填
-        local ok, stats = pcall(_G.GetItemStats, itemLink)
-        if ok and type(stats) == "table" then
-            apiStats = stats
-        else
-            local container = {}
-            local ok2 = pcall(_G.GetItemStats, itemLink, container)
-            if ok2 and next(container) then
-                apiStats = container
-            end
+    local ok, result = pcall(GetItemStats, itemLink)
+    if ok and type(result) == "table" then
+        apiStats = result
+    else
+        local container = {}
+        local ok2 = pcall(GetItemStats, itemLink, container)
+        if ok2 and next(container) then
+            apiStats = container
         end
     end
 

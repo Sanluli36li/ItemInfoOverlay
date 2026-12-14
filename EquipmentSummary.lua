@@ -2,6 +2,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
+local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
 
 -- 角色名: 部分客户端(无限)的角色名带后缀(区服/账号), 需要完整显示
@@ -975,7 +976,11 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
             for id, num in pairs(itemSets) do
                 local setName = C_Item.GetItemSetInfo(id)
-                local maxNum = (C_LootJournal and C_LootJournal.GetItemSetItems and #C_LootJournal.GetItemSetItems(id)) or 0
+                -- 套装总件数只有正式服能查到 (C_LootJournal), 其余客户端只能显示已装备件数
+                local maxNum = 0
+                if Compat.Caps.HAS_ITEM_SET_TOTAL then
+                    maxNum = #Compat.API.GetItemSetItems(id)
+                end
                 local color = "ffffffff"
                 if itemSetsBonus[id] then
                     if itemSetsBonus[id][1] == 0 then

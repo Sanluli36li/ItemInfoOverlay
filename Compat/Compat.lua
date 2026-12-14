@@ -1,0 +1,266 @@
+local ADDON_NAME, ItemInfoOverlay = ...
+
+-- 客户端 API 兼容层
+-- 目的: 把各版本"名字不同 / 签名不同 / 根本没有"的官方接口收敛到一处, 版本文件只负责表现与统计口径
+-- 约定:
+--   1) Compat.Resolve(名字) / Compat.API.名字 返回原始实现, 客户端没有时为 nil; 不做任何返回值改造,
+--      返回结构不同的接口(如 GetItemStats)放到 Compat/Item.lua 等域封装里归一
+--   2) Compat.Caps 收拢"这个客户端有没有某项能力", 取代各文件里散落的判空与 IsMainlineClient 判断
+--   3) 热路径请在文件顶部取局部变量: local GetItemInfo = Compat.API.GetItemInfo,
+--      只有加载/首次使用时才走解析与缓存
+
+local Compat = {}
+ItemInfoOverlay.Compat = Compat
+
+local format, gmatch, lower, strtrim = string.format, string.gmatch, string.lower, strtrim
+
+-- 统一定义表: { 统一名, { 候选实现路径... } }, 按顺序探测, 前者优先
+-- 路径 "C_Item.GetItemInfo" 表示 _G.C_Item.GetItemInfo; "GetItemInfo" 表示 _G.GetItemInfo
+local API_DEFS = {
+	-- 物品基础
+	{ "GetItemInfo",               { "C_Item.GetItemInfo", "GetItemInfo" } },
+	{ "GetItemStats",              { "C_Item.GetItemStats", "GetItemStats" } },
+	{ "GetItemSetInfo",            { "C_Item.GetItemSetInfo", "GetItemSetInfo" } },
+	{ "GetItemQualityByID",        { "C_Item.GetItemQualityByID" } },
+	{ "GetItemQualityColor",       { "C_Item.GetItemQualityColor" } },
+	{ "GetItemClassInfo",          { "C_Item.GetItemClassInfo" } },
+	{ "GetItemLink",               { "C_Item.GetItemLink" } },
+	{ "GetItemGUID",               { "C_Item.GetItemGUID" } },
+	{ "GetItemIDForItemInfo",      { "C_Item.GetItemIDForItemInfo" } },
+	{ "GetItemUniquenessByID",     { "C_Item.GetItemUniquenessByID" } },
+	{ "DoesItemExist",             { "C_Item.DoesItemExist" } },
+	{ "IsEquippableItem",          { "C_Item.IsEquippableItem" } },
+	{ "IsCosmeticItem",            { "C_Item.IsCosmeticItem", "IsCosmeticItem" } },
+	{ "IsItemKeystoneByID",        { "C_Item.IsItemKeystoneByID", "IsItemKeystoneByID" } },
+	{ "IsItemDataCachedByID",      { "C_Item.IsItemDataCachedByID" } },
+	{ "RequestLoadItemDataByID",   { "C_Item.RequestLoadItemDataByID" } },
+
+	-- 物品等级 / 升级
+	{ "GetCurrentItemLevel",       { "C_Item.GetCurrentItemLevel" } },
+	{ "GetDetailedItemLevelInfo",  { "C_Item.GetDetailedItemLevelInfo" } },
+	{ "GetInspectItemLevel",       { "C_PaperDollInfo.GetInspectItemLevel" } },
+	{ "GetItemUpgradeInfo",        { "C_Item.GetItemUpgradeInfo" } },
+
+	-- 插槽 / 宝石
+	{ "GetItemNumSockets",         { "C_Item.GetItemNumSockets", "GetItemNumSockets" } },
+	{ "GetItemGem",                { "C_Item.GetItemGem", "GetItemGem" } },
+	{ "GetItemGemID",              { "C_Item.GetItemGemID", "GetItemGemID" } },
+	{ "GetItemSocketInfo",         { "C_Item.GetItemSocketInfo" } },
+
+	-- 套装 / 收藏
+	{ "GetItemSetItems",           { "C_LootJournal.GetItemSetItems" } },
+	{ "GetToyInfo",                { "C_ToyBox.GetToyInfo" } },
+
+	-- 专精 / 职业
+	{ "GetSpecialization",         { "C_SpecializationInfo.GetSpecialization", "GetSpecialization" } },
+	{ "GetSpecializationInfo",     { "C_SpecializationInfo.GetSpecializationInfo", "GetSpecializationInfo" } },
+	{ "GetSpecializationInfoByID", { "C_SpecializationInfo.GetSpecializationInfoByID", "GetSpecializationInfoByID" } },
+	{ "GetInspectSpecialization",  { "C_SpecializationInfo.GetInspectSpecialization", "GetInspectSpecialization" } },
+	{ "GetActiveTalentConfigID",   { "C_ClassTalents.GetActiveConfigID" } },
+	{ "GetClassColor",             { "C_ClassColor.GetClassColor", "GetClassColor" } },
+	{ "GetSpellInfo",              { "C_Spell.GetSpellInfo", "GetSpellInfo" } },
+	{ "GetMasteryEffect",          { "GetMasteryEffect" } },
+
+	-- 属性换算
+	{ "GetCombatRatingBonus",      { "GetCombatRatingBonus" } },
+	{ "GetCombatRatingBonusForCombatRatingValue", { "GetCombatRatingBonusForCombatRatingValue" } },
+
+	-- 其他
+	{ "IsAddOnLoaded",             { "C_AddOns.IsAddOnLoaded", "IsAddOnLoaded" } },
+	{ "GetCurrencyInfoFromLink",   { "C_CurrencyInfo.GetCurrencyInfoFromLink", "GetCurrencyInfoFromLink" } },
+	{ "GetKeystoneLevelRarityColor", { "C_ChallengeMode.GetKeystoneLevelRarityColor" } },
+	{ "GetChallengeMapUIInfo",     { "C_ChallengeMode.GetMapUIInfo" } },
+	{ "GetCurrentDisplaySeasonID", { "C_SeasonInfo.GetCurrentDisplaySeasonID" } },
+	{ "GetItemReagentQualityInfo", { "C_TradeSkillUI.GetItemReagentQualityInfo" } },
+	{ "GetWeeklyRewardItemHyperlink", { "C_WeeklyRewards.GetItemHyperlink" } },
+
+	-- 计时器
+	{ "After",                     { "C_Timer.After" } },
+	{ "NewTimer",                  { "C_Timer.NewTimer" } },
+	{ "NewTicker",                 { "C_Timer.NewTicker" } },
+}
+
+local definitions = {}      -- [统一名] = 候选路径表
+local definitionOrder = {}  -- 声明顺序, 保证调试输出稳定
+
+for _, def in ipairs(API_DEFS) do
+	definitions[def[1]] = def[2]
+	definitionOrder[#definitionOrder + 1] = def[1]
+end
+
+Compat.DefinitionOrder = definitionOrder
+
+-- 解析结果缓存: false 表示"已解析过且客户端没有"
+local resolveCache = {}
+local resolvedPath = {}
+
+local function LookupPath(path)
+	local value = _G
+	for part in gmatch(path, "[^.]+") do
+		if type(value) ~= "table" then
+			return nil
+		end
+		value = value[part]
+	end
+	if type(value) ~= "function" then
+		return nil
+	end
+	return value
+end
+
+local function Resolve(name)
+	local cached = resolveCache[name]
+	if cached ~= nil then
+		return cached or nil
+	end
+
+	local func
+	local paths = definitions[name]
+	if paths then
+		for _, path in ipairs(paths) do
+			func = LookupPath(path)
+			if func then
+				resolvedPath[name] = path
+				break
+			end
+		end
+	end
+
+	resolveCache[name] = func or false
+	return func
+end
+Compat.Resolve = Resolve
+
+-- 调试用: 某个统一名最终解析到的实现路径
+function Compat.GetResolvedPath(name)
+	Resolve(name)
+	return resolvedPath[name]
+end
+
+-- 取实现的主入口: 首次访问解析并缓存进表, 之后就是普通表读取
+-- 注意热路径仍建议在文件顶部取成局部变量
+Compat.API = setmetatable({}, {
+	__index = function(tbl, name)
+		local func = Resolve(name)
+		if func then
+			rawset(tbl, name, func)
+		end
+		return func
+	end,
+})
+
+--------------------
+--- 能力标记
+--------------------
+local caps
+
+local function ComputeCaps()
+	local mainlineProjectID = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
+	local isMainline = WOW_PROJECT_ID == mainlineProjectID
+
+	local tooltipInfo = rawget(_G, "C_TooltipInfo")
+
+	return {
+		IS_MAINLINE = isMainline,
+		IS_FOREVER = ItemInfoOverlay.IsForever,
+
+		-- 数据来源
+		HAS_TOOLTIP_INFO = type(tooltipInfo) == "table" and type(tooltipInfo.GetInventoryItem) == "function",
+		HAS_ITEM_STATS = Resolve("GetItemStats") ~= nil,
+		HAS_ITEM_SET_TOTAL = Resolve("GetItemSetItems") ~= nil,
+
+		-- 正式服专有概念
+		HAS_UPGRADE_TRACK = Resolve("GetItemUpgradeInfo") ~= nil,
+		HAS_SOCKET_PUNCH = isMainline,
+		HAS_PVP_ITEM_LEVEL = isMainline,
+
+		-- 专精
+		HAS_SPECIALIZATION = Resolve("GetSpecialization") ~= nil,
+		HAS_INSPECT_SPECIALIZATION = Resolve("GetInspectSpecialization") ~= nil,
+
+		-- 属性百分比列需要 "属性值 -> 加成" 的换算接口
+		HAS_COMBAT_RATING_PERCENT = Resolve("GetCombatRatingBonusForCombatRatingValue") ~= nil,
+	}
+end
+
+function Compat.GetCaps()
+	if not caps then
+		caps = ComputeCaps()
+	end
+	return caps
+end
+
+-- 解析结果与能力标记在客户端补齐 FrameXML 之后可能需要重算 (例如登录后)
+function Compat.RefreshCaps()
+	for name in pairs(resolveCache) do
+		resolveCache[name] = nil
+	end
+	for name in pairs(resolvedPath) do
+		resolvedPath[name] = nil
+	end
+	wipe(Compat.API)
+	caps = nil
+end
+
+Compat.Caps = setmetatable({}, {
+	__index = function(_, key)
+		return Compat.GetCaps()[key]
+	end,
+})
+
+--------------------
+--- 调试输出
+--------------------
+-- 报告按"每行一条"生成, 既能整段打到聊天框, 也能原样写进存档给外部读取
+local function BuildReportLines()
+	local lines = {}
+	lines[#lines + 1] = format("client: WOW_PROJECT_ID=%s mainline=%s forever=%s",
+		tostring(WOW_PROJECT_ID), tostring(Compat.Caps.IS_MAINLINE), tostring(Compat.Caps.IS_FOREVER))
+
+	for _, name in ipairs(definitionOrder) do
+		local path = Compat.GetResolvedPath(name)
+		lines[#lines + 1] = format("%s = %s", name, path or "nil")
+	end
+
+	lines[#lines + 1] = "caps:"
+	local capsTable = Compat.GetCaps()
+	local keys = {}
+	for key in pairs(capsTable) do
+		keys[#keys + 1] = key
+	end
+	table.sort(keys)
+	for _, key in ipairs(keys) do
+		lines[#lines + 1] = format("  %s = %s", key, tostring(capsTable[key]))
+	end
+
+	return lines, #keys
+end
+
+local function StoreReport()
+	local lines, capsNum = BuildReportLines()
+	if ItemInfoOverlay.Database then
+		ItemInfoOverlay.Database["compat.debugReport"] = table.concat(lines, "\n")
+	end
+	return capsNum
+end
+
+SLASH_IIO1 = "/iio"
+SlashCmdList.IIO = function(msg)
+	local command = lower(strtrim(msg or ""))
+
+	if command == "caps" then
+		-- 聊天框太短, 默认只写报告到存档; 需要看全文时用 /iio caps print
+		local capsNum = StoreReport()
+		ItemInfoOverlay:Print(format("%d 项接口 / %d 项能力标记已写入存档 compat.debugReport, /reload 后可从 SavedVariables 读取; 想直接看用 /iio caps print", #definitionOrder, capsNum))
+	elseif command == "caps print" then
+		DEFAULT_CHAT_FRAME:AddMessage(table.concat(BuildReportLines(), "\n"))
+	else
+		ItemInfoOverlay:Print("用法: /iio caps (写报告到存档) / /iio caps print (直接打印)")
+	end
+end
+
+function ItemInfoOverlay.Compat:PLAYER_LOGIN()
+	-- 登录时 FrameXML 已全部加载, 重算一遍, 避免加载期解析到 nil
+	Compat.RefreshCaps()
+end
+ItemInfoOverlay:RegisterEvent("PLAYER_LOGIN", Compat)

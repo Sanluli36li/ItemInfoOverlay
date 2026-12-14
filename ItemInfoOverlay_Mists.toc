@@ -24,6 +24,7 @@
 Libs\libs.xml
 
 Core.lua
+Compat\Compat.lua
 Utils.lua
 Mists\Utils.lua
 
