@@ -481,9 +481,9 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
         end
 
         -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
-        -- 怀旧服没有 C_Item.GetItemStats, 取不到就只画装等
-        local GetItemStats = Compat.API.GetItemStats
-        local stats = GetItemStats and GetItemStats(itemLink)
+        -- 必须走 Utils.GetItemStats: 它会补上 _SHORT 别名, 而图标定义按 _SHORT 键取值;
+        -- 5.x 的 GetItemStats 对爆击/急速/精通返回的键不带后缀, 直连会全部匹配失败
+        local stats = Utils.GetItemStats(itemLink)
         if Module:GetConfig(CONFIG_STAT_ICON) then
             self:ToggleStats(stats)
         else

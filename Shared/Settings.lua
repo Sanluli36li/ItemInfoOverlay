@@ -1,6 +1,7 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("settings")
+local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
 
 local LibSharedMedia = LibStub("LibSharedMedia-3.0")
@@ -117,7 +118,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayIcon",
                     default = true,
                     isVisible = function ()
-                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
+                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
                     end
                 },
                 {
@@ -129,7 +130,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayItemLevel",
                     default = true,
                     isVisible = function ()
-                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
+                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
                     end
                 },
                 {
@@ -141,7 +142,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displayItemType",
                     default = true,
                     isVisible = function ()
-                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
+                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
                     end
                 },
                 {
@@ -153,7 +154,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.displaySockets",
                     default = false,
                     isVisible = function ()
-                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
+                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
                     end
                 },
                 {
@@ -165,7 +166,7 @@ local settings = {
                     key = "chatLink.hyperlinkEnhance.applyToGuildNews",
                     default = true,
                     isVisible = function ()
-                        return not C_AddOns.IsAddOnLoaded("SanluliUtils")
+                        return not (Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("SanluliUtils"))
                     end
                 }
             }
@@ -1164,14 +1165,14 @@ local settings = {
                             {
                                 "Armory",
                                 L["equipmentSummary.statIcon.style.armory.title"].."  "..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\crit.png:12|t"..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\haste.png:12|t"..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\mastery.png:12|t"..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\versatility.png:12|t",
-                                "\n|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\crit.png:12|t"..ITEM_MOD_CRIT_RATING_SHORT.." / "..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\haste.png:12|t"..ITEM_MOD_HASTE_RATING_SHORT.." / "..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\mastery.png:12|t"..ITEM_MOD_MASTERY_RATING_SHORT.." / "..
-                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\versatility.png:12|t"..ITEM_MOD_VERSATILITY
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_CRIT_RATING_SHORT.png:12|t"..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_HASTE_RATING_SHORT.png:12|t"..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_MASTERY_RATING_SHORT.png:12|t"..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_VERSATILITY.png:12|t",
+                                "\n|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_CRIT_RATING_SHORT.png:12|t"..ITEM_MOD_CRIT_RATING_SHORT.." / "..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_HASTE_RATING_SHORT.png:12|t"..ITEM_MOD_HASTE_RATING_SHORT.." / "..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_MASTERY_RATING_SHORT.png:12|t"..ITEM_MOD_MASTERY_RATING_SHORT.." / "..
+                                "|TInterface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_VERSATILITY.png:12|t"..ITEM_MOD_VERSATILITY
                             },
                             {
                                 "GearStatSummary",
