@@ -492,7 +492,7 @@ end
 
 
 -- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Flavors/Mainline/Utils.lua
--- 调用点需要判空, 或用 ItemInfoOverlay.HasItemSockets 判断
+-- 调用点需要判空, 或用 Compat.Caps.HAS_ITEM_SOCKETS 判断
 
 local PREFERRED_ARMOR_TYPE_BY_CLASS = {
     WARRIOR = Enum.ItemArmorSubclass.Plate,

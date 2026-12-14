@@ -259,7 +259,7 @@ local function ExpireTalentPending(guid, deadline)
 end
 
 local function CacheTalentPoints(guid, unit, attempt)
-    if not ItemInfoOverlay.HasTalentPoints or not unit then
+    if not Compat.Caps.HAS_TALENT_POINTS or not unit then
         return
     end
 
@@ -298,9 +298,9 @@ local function CanIssueInspect()
     return not (InspectFrame and InspectFrame:IsShown())
 end
 
--- 天赋行是否显示: 开关打开, 且本版本能读天赋树 (AddOn.HasTalentPoints, 正式服为 false)
+-- 天赋行是否显示: 开关打开, 且本版本能读天赋树 (Compat.Caps.HAS_TALENT_POINTS, 正式服为 false)
 local function ShouldShowTalent()
-    return Module:GetConfig(CONFIG_TALENT) and ItemInfoOverlay.HasTalentPoints
+    return Module:GetConfig(CONFIG_TALENT) and Compat.Caps.HAS_TALENT_POINTS
 end
 
 -- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察

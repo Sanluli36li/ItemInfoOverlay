@@ -233,7 +233,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     self.EnchantQuality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
 
     -- 宝石 (无限没有插槽)
-    if ItemInfoOverlay.HasItemSockets then
+    if Compat.Caps.HAS_ITEM_SOCKETS then
         self.GemSocket1:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
         self.GemSocket1.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
         self.GemSocket2:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
@@ -288,7 +288,7 @@ local function GetFirstLineRegion(self)
     if not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown() then
         return self.ItemLevel
     end
-    if ItemInfoOverlay.HasItemSockets and self.GemSocket1:IsShown() then
+    if Compat.Caps.HAS_ITEM_SOCKETS and self.GemSocket1:IsShown() then
         return self.GemSocket1
     end
 end
@@ -528,7 +528,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.Enchant:Hide()
     end
 
-    if ItemInfoOverlay.HasItemSockets and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
+    if Compat.Caps.HAS_ITEM_SOCKETS and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
         -- 固定扫 3 个: 物品链接里只有 gemID1~gemID3 有效 (gemID4 客户端不使用),

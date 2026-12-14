@@ -977,7 +977,7 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
             ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
 
-            if ItemInfoOverlay.HasItemSockets then
+            if Compat.Caps.HAS_ITEM_SOCKETS then
                 local GetItemClassInfo = Compat.API.GetItemClassInfo
                 text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
                 GetItemClassInfo and GetItemClassInfo(3) or "", gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)

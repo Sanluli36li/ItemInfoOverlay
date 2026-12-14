@@ -12,16 +12,16 @@ local SETTING_TYPE = LibBlzSettings.SETTING_TYPE
 
 -- LibBlzSettings 的 require 需要函数形式, 这里只是包装客户端能力常量
 local function requireMainlineClient()
-    return ItemInfoOverlay.IsMainlineClient
+    return Compat.Caps.IS_MAINLINE
 end
 
 local function requireItemSockets()
-    return ItemInfoOverlay.HasItemSockets
+    return Compat.Caps.HAS_ITEM_SOCKETS
 end
 
 -- 三系天赋点行只在能读天赋树的版本 (无限服) 里存在, 由 Forever 的版本模块打开
 local function requireTalentPoints()
-    return ItemInfoOverlay.HasTalentPoints
+    return Compat.Caps.HAS_TALENT_POINTS
 end
 
 local POINTS = {

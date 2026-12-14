@@ -1,9 +1,10 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("characterFrame")
+local Compat = ItemInfoOverlay.Compat
 
 -- 物品提示里带 PvP 物品等级 (7.0+ 才有, 怀旧服没有; 相关设置项也只在正式服注册, 取不到默认值)
-Module.HAS_PVP_ITEM_LEVEL = ItemInfoOverlay.IsMainlineClient
+Module.HAS_PVP_ITEM_LEVEL = Compat.Caps.IS_MAINLINE
 
 -- 设置面板预览用的示例装备
 Module.PREVIEW_ITEMS = {

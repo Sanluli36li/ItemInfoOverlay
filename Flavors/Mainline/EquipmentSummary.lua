@@ -2,9 +2,10 @@ local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 local L = ItemInfoOverlay.Locale
+local Compat = ItemInfoOverlay.Compat
 
-Module.HAS_ITEM_UPGRADE_TRACK = ItemInfoOverlay.IsMainlineClient
-Module.HAS_PVP_ITEM_LEVEL = ItemInfoOverlay.IsMainlineClient
+Module.HAS_ITEM_UPGRADE_TRACK = Compat.Caps.IS_MAINLINE
+Module.HAS_PVP_ITEM_LEVEL = Compat.Caps.IS_MAINLINE
 Module.HAS_MASTERY_COEFFICIENT = true
 
 -- 百分比列格式

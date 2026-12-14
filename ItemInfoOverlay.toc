@@ -23,7 +23,7 @@
 
 Libs\libs.xml
 
-Shared\Core.lua
+Core.lua
 Compat\Compat.lua
 Shared\Utils.lua
 Flavors\Mainline\Utils.lua

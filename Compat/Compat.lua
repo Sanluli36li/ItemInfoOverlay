@@ -160,17 +160,34 @@ Compat.API = setmetatable({}, {
 --------------------
 local caps
 
+-- 版本模块手动打开的能力, 独立于客户端探测结果保存,
+-- 这样 RefreshCaps 重算后不会被冲掉
+local capOverrides = {}
+
 local function ComputeCaps()
 	local mainlineProjectID = rawget(_G, "WOW_PROJECT_MAINLINE") or 1
+	local classicProjectID = rawget(_G, "WOW_PROJECT_CLASSIC") or 2
+	local foreverProjectID = rawget(_G, "WOW_PROJECT_FOREVER") or 18
+
 	local isMainline = WOW_PROJECT_ID == mainlineProjectID
+	local isClassic = WOW_PROJECT_ID == classicProjectID
+	local isForever = WOW_PROJECT_ID == foreverProjectID
 
 	local tooltipInfo = rawget(_G, "C_TooltipInfo")
 
-	return {
+	local result = {
 		IS_MAINLINE = isMainline,
-		IS_FOREVER = ItemInfoOverlay.IsForever,
+		IS_CLASSIC = isClassic,
+		IS_FOREVER = isForever,
 		-- MoP Classic 的 WOW_PROJECT_ID 是 19, 与经典旧世、无限、正式服都不同
 		IS_MISTS = WOW_PROJECT_ID == 19,
+
+		-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
+		HAS_ITEM_SOCKETS = not (isClassic or isForever),
+
+		-- 三系天赋点 (无限服的专精要靠它推断): 客户端没有这项数据, 由实现了
+		-- GetTalentPointText 的版本模块通过 Compat.SetCapability 打开
+		HAS_TALENT_POINTS = false,
 
 		-- 数据来源
 		HAS_TOOLTIP_INFO = type(tooltipInfo) == "table" and type(tooltipInfo.GetInventoryItem) == "function",
@@ -189,6 +206,12 @@ local function ComputeCaps()
 		-- 属性百分比列需要 "属性值 -> 加成" 的换算接口
 		HAS_COMBAT_RATING_PERCENT = Resolve("GetCombatRatingBonusForCombatRatingValue") ~= nil,
 	}
+
+	for name, value in pairs(capOverrides) do
+		result[name] = value
+	end
+
+	return result
 end
 
 function Compat.GetCaps()
@@ -215,6 +238,13 @@ Compat.Caps = setmetatable({}, {
 		return Compat.GetCaps()[key]
 	end,
 })
+
+-- 版本模块用来打开"客户端本身没暴露、但本版本实现了"的能力 (例如无限服的天赋点读取)
+-- 存进 capOverrides 后, RefreshCaps 重新探测也会再套用一次
+function Compat.SetCapability(name, value)
+	capOverrides[name] = value
+	Compat.GetCaps()[name] = value
+end
 
 --------------------
 --- 调试输出
