@@ -1,0 +1,42 @@
+## Interface: 20506
+## Title: ItemInfoOverlay
+## Notes: Sanluli36li's Item Info Overlay
+## Notes-zhCN: 轻量化物品信息、角色面板增强插件
+## Notes-zhTW: 轻量化物品信息、角色面板增强插件
+## Category-enUS: Inventory
+## Category-deDE: Inventar
+## Category-esES: Inventario
+## Category-esMX: Inventario
+## Category-frFR: Inventaire
+## Category-itIT: Inventario
+## Category-koKR: 소지품
+## Category-ptBR: Inventário
+## Category-ruRU: Инвентарь
+## Category-zhCN: 物品栏
+## Category-zhTW: 物品欄
+## IconTexture: 625999
+## SavedVariables: ItemInfoOverlayDB
+## Author: Sanluli36li (Olddruid@CN-Galakrond)
+## Version: @project-version@
+## X-Curse-Project-ID: 1229101
+## X-Wago-ID: x618zWN1
+
+Libs\libs.xml
+
+Core.lua
+Compat\Compat.lua
+Shared\Utils.lua
+Flavors\TBC\Utils.lua
+
+Locales\locales.xml
+Shared\Settings.xml
+
+Shared\ItemInfoOverlay.xml
+Flavors\TBC\ItemInfoOverlay.lua
+Shared\CharacterFrameOverlay.xml
+Flavors\TBC\CharacterFrameOverlay.lua
+Shared\EquipmentSummary.xml
+Flavors\TBC\EquipmentSummary.lua
+
+Shared\ChatLink.lua
+Shared\Tooltip.lua
