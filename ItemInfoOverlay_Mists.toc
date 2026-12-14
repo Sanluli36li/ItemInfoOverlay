@@ -32,7 +32,9 @@ Locales\locales.xml
 Shared\Settings.xml
 
 Shared\ItemInfoOverlay.xml
+Flavors\Mists\ItemInfoOverlay.lua
 Shared\CharacterFrameOverlay.xml
+Flavors\Mists\CharacterFrameOverlay.lua
 Shared\EquipmentSummary.xml
 Flavors\Mists\EquipmentSummary.lua
 
