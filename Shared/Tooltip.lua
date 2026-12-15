@@ -457,8 +457,8 @@ end
 -- 悬停触发的观察, 装备数据经常在 INSPECT_READY 之后才陆续到位。
 -- 缺格的快照算出来的平均值偏低, 而写进缓存后就不会再更新 (实测: 真实 30.2 被缓存成 14)。
 -- 分母固定, 缺格只会让平均值更低, 不会更高, 所以连续取样取最大值必然对应最完整的那次快照。
-local INSPECT_SAMPLE_ATTEMPTS = 36
-local INSPECT_SAMPLE_INTERVAL = 0.1   -- 0.1s × 36 ≈ 3.6s 的总窗口不变, 稳定判定更快收敛
+local INSPECT_SAMPLE_ATTEMPTS = 30
+local INSPECT_SAMPLE_INTERVAL = 0.05  -- 0.05s × 30 ≈ 1.5s 的总窗口, 数据一直不齐时的兜底上限
 local INSPECT_SAMPLE_SAME_LIMIT = 2   -- 链接数连续相同的次数达到这个值, 认为数据已经稳定
 
 local function CountEquippedLinks(unit)
@@ -469,6 +469,22 @@ local function CountEquippedLinks(unit)
         end
     end
     return count
+end
+
+-- 正式服/熊猫人的客户端观察装等接口直接给出完整值, 不依赖逐槽位链接是否到齐,
+-- 这条路走直接读取, 不经过取样门控 (否则会白白多等 0.2s 以上, 甚至被链接数拖住)
+local function GetDirectInspectItemLevel(unit)
+    if not (Compat.Caps.IS_STANDARD or Compat.Caps.IS_MISTS) then
+        return nil
+    end
+    local GetInspectItemLevel = Compat.API.GetInspectItemLevel
+    if not GetInspectItemLevel then
+        return nil
+    end
+    local ok, itemLevel = pcall(GetInspectItemLevel, unit)
+    if ok and itemLevel and itemLevel > 0 then
+        return itemLevel
+    end
 end
 
 function Module:INSPECT_READY(guid)
@@ -539,9 +555,15 @@ function Module:INSPECT_READY(guid)
     end
 
     if showItemLevel then
-        samplingGuid[guid] = true
-        RefreshTooltipsForGuid(guid)
-        SampleItemLevel()
+        local directItemLevel = GetDirectInspectItemLevel(unit)
+        if directItemLevel then
+            StoreItemLevel(guid, math.floor(directItemLevel))
+            RefreshTooltipsForGuid(guid)
+        else
+            samplingGuid[guid] = true
+            RefreshTooltipsForGuid(guid)
+            SampleItemLevel()
+        end
     end
 
     if showTalent and HasTalentUnlocked(unit) then
