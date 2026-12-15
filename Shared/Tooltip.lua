@@ -46,6 +46,9 @@ local dwellPending = {}
 -- 同一时间只允许一个在途观察请求: 客户端只有一个"正在观察的目标"
 local pendingGuid, pendingTime
 
+-- 正在反复取样、等观察数据到齐的目标: 这期间提示行保持 "...", 不显示半截数据算出来的值
+local samplingGuid = {}
+
 -- 每次悬停递增, 用来作废"鼠标已经移走"的延迟请求
 local dwellSerial = 0
 
@@ -217,14 +220,21 @@ local function RefreshTooltip(tooltip)
     local itemLevel = GetCachedItemLevel(guid)
     -- 停留等待期和请求在途都算"在等", 免得先闪一下 N/A
     local waiting = pendingGuid == guid or dwellPending[guid] ~= nil
-    if itemLevel then
+
+    if samplingGuid[guid] then
+        -- 观察数据还在陆续到位: 一律显示 "..."，等取样稳定后再换成数值
+        SetLineText(tooltip.iioLevelLine, "...")
+        SetLinePending(tooltip.iioLevelLine, true)
+    elseif itemLevel then
         SetLineText(tooltip.iioLevelLine, itemLevel)
+        SetLinePending(tooltip.iioLevelLine, false)
     elseif waiting then
         SetLineText(tooltip.iioLevelLine, "...")
+        SetLinePending(tooltip.iioLevelLine, true)
     else
         SetLineText(tooltip.iioLevelLine, "N/A")
+        SetLinePending(tooltip.iioLevelLine, false)
     end
-    SetLinePending(tooltip.iioLevelLine, not itemLevel and waiting)
 
     if tooltip.iioTalentLine then
         local talentText = GetCachedTalent(guid)
@@ -444,6 +454,23 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and TOOLTIP_
     TooltipDataProcessor.AddTooltipPostCall(TOOLTIP_TYPE_UNIT, OnUnitTooltipPostCall)
 end
 
+-- 悬停触发的观察, 装备数据经常在 INSPECT_READY 之后才陆续到位。
+-- 缺格的快照算出来的平均值偏低, 而写进缓存后就不会再更新 (实测: 真实 30.2 被缓存成 14)。
+-- 分母固定, 缺格只会让平均值更低, 不会更高, 所以连续取样取最大值必然对应最完整的那次快照。
+local INSPECT_SAMPLE_ATTEMPTS = 36
+local INSPECT_SAMPLE_INTERVAL = 0.1   -- 0.1s × 36 ≈ 3.6s 的总窗口不变, 稳定判定更快收敛
+local INSPECT_SAMPLE_SAME_LIMIT = 2   -- 链接数连续相同的次数达到这个值, 认为数据已经稳定
+
+local function CountEquippedLinks(unit)
+    local count = 0
+    for slot = 1, 19 do
+        if GetInventoryItemLink(unit, slot) then
+            count = count + 1
+        end
+    end
+    return count
+end
+
 function Module:INSPECT_READY(guid)
     -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存
     if pendingGuid == guid then
@@ -462,16 +489,59 @@ function Module:INSPECT_READY(guid)
         return
     end
 
-    -- 目标已经离开观察范围时读取会失败, 旧一点的客户端又根本没有观察装等接口,
-    -- 交给 Utils 走"接口 → 逐个槽位算平均"的兜底
-    local itemLevel = Utils.GetUnitAverageItemLevel(unit)
-    if itemLevel then
-        -- 提示行按整数显示 (与客户端角色面板一致), 取整只在这里做
-        itemLevel = math.floor(itemLevel)
-    end
-    if itemLevel and itemLevel > 0 then
-        StoreItemLevel(guid, itemLevel)
+    -- "接口 → 逐个槽位算平均"的兜底由 Utils 提供; 这里负责在数据陆续到位的过程中反复取样,
+    -- 取样期间提示行保持 "...", 等链接数稳定后才把观察到的最大值写进缓存并显示
+    -- (提示行按整数显示, 取整只在这里做)
+    local attempts, bestLevel = 0, nil
+    local lastLinkCount, sameCount = -1, 0
+
+    local function FinishSampling()
+        samplingGuid[guid] = nil
         RefreshTooltipsForGuid(guid)
+    end
+
+    local function SampleItemLevel()
+        attempts = attempts + 1
+        if UnitGUID(unit) ~= guid then
+            FinishSampling()
+            return
+        end
+
+        local itemLevel = Utils.GetUnitAverageItemLevel(unit)
+        if itemLevel and itemLevel > 0 then
+            itemLevel = math.floor(itemLevel)
+            if not bestLevel or itemLevel > bestLevel then
+                bestLevel = itemLevel
+            end
+        end
+
+        -- 装备链接数连续几次不再增长, 说明这轮观察能拿到的最完整快照已经到了
+        local linkCount = CountEquippedLinks(unit)
+        if linkCount == lastLinkCount then
+            sameCount = sameCount + 1
+        else
+            lastLinkCount, sameCount = linkCount, 0
+        end
+
+        local stable = bestLevel and sameCount >= INSPECT_SAMPLE_SAME_LIMIT
+        local exhausted = attempts >= INSPECT_SAMPLE_ATTEMPTS
+
+        if stable or exhausted then
+            -- 稳定 (或确实等不到了) 才落缓存: 稳定时是完整快照的装等, 等不到时退回取到的最大值
+            if bestLevel then
+                StoreItemLevel(guid, bestLevel)
+            end
+            FinishSampling()
+            return
+        end
+
+        Compat.API.After(INSPECT_SAMPLE_INTERVAL, SampleItemLevel)
+    end
+
+    if showItemLevel then
+        samplingGuid[guid] = true
+        RefreshTooltipsForGuid(guid)
+        SampleItemLevel()
     end
 
     if showTalent and HasTalentUnlocked(unit) then
