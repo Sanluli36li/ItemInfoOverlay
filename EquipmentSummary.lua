@@ -3,7 +3,16 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
-local issecretvalue = issecretvalue or function() return false end
+
+-- 角色名: 部分客户端(无限)的角色名带后缀(区服/账号), 需要完整显示
+local function GetDisplayUnitName(unit)
+    if Module.USE_FULL_UNIT_NAME then
+        return GetUnitName(unit, true) or UnitName(unit)
+    end
+
+    return UnitNameUnmodified(unit)
+end
+
 
 local CONFIG_PLAYER_ENABLE = "player.enable"
 local CONFIG_INSPECT_ENABLE = "inspect.enable"
@@ -33,44 +42,229 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = "|cffffd200"..ITEM_LEVEL:gsub("%%d",
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
-local ITEM_UPGRADE_WIDTH_TEXT = {
-    [1] = L["color.itemLevel.itemUpgrade.myth"].." 6/6",
-    [2] = L["color.itemLevel.itemUpgrade.myth"],
-    [3] = "6/6",
-}
+-- 属性统计: 每个版本一套行定义, 由 Mainline/Forever 的补充文件填 Module.STAT_DEF
+-- percentColumn  是否需要百分比列
+-- rows           行定义, 字段:
+--   key      采集键, 与 C_Item.GetItemStats 返回的键名一致, 否则读到的恒为 0
+--   primary  true 表示动态取 primaryStat (正式服单主属性)
+--   color    数值颜色
+--   optional true 表示数值为 0 时整行省略
+--   pctFormat 百分比格式化函数 (bonus, ctx); 无限没有装等换算曲线, 不提供
+--   pctColor  百分比颜色, 达到递减阈值时改为黄色
+Module.STAT_DEF = { percentColumn = false, rows = {} }
 
+-- 属性图标每一格支持多个属性: 每项是一个属性键数组, 按顺序取第一个有值的显示
+-- 数组下标对应 StatIcon1..4, 由版本文件覆盖; 写成单个字符串表示这一格只认这个属性
+-- 空表默认, 由 Mainline/Forever 的补充文件填入本版本的四格定义
+Module.STAT_ICON_DEFS = {}
+
+-- 正式服独有的能力, 由 Mainline/EquipmentSummary.lua 打开
+Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
+Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
+Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
+
+-- 无限独有的行为, 由 Forever/EquipmentSummary.lua 打开
+Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, 需要完整显示
+Module.ANCHOR_TO_SIDE_TABS = false         -- 面板右侧有竖排标签栏, 需要避开
+Module.REFRESH_ON_INSPECT_READY = false    -- 观察对象的专精数据晚于装备到达, 需要收到 INSPECT_READY 后重算
+
+-- 三列(标签/数值/百分比)必须逐行同步生成: 三个 FontString 是底部对齐的,
+-- 行数一致才能对得上, 所以没有百分比的行走空行
+local function BuildStatTexts(def, totalStats, primaryStat, ctx)
+    local labels = { format("|cffffd200%s:|r", L["equipmentSummary.equipmentStats"]) }
+    local values = { "" }
+    local percents = { "" }
+
+    for _, row in ipairs(def.rows) do
+        local key = row.primary and primaryStat or row.key
+        local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and _G[key])
+        if label then
+            local value = totalStats[key] or 0
+            if not row.optional or value > 0 then
+                labels[#labels + 1] = "    "..label..": "
+                values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
+
+                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Mainline/Utils.lua)
+                local percentText = ""
+                if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
+                    -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
+                    local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
+                    if bonus then
+                        -- 标色优先级: 被递减 → 黄; 否则用该行指定色 (如三属性的蓝) → 绿
+                        local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
+                        percentText = format(" |c%s%s|r", color, row.pctFormat(bonus, ctx))
+                    end
+                end
+                percents[#percents + 1] = percentText
+            end
+        end
+    end
+
+    return table.concat(labels, "\n"), table.concat(values, "\n"), table.concat(percents, "\n")
+end
+
+-- 升级轨道列用于测宽的文本 (神话 6/6 等), 正式服专有, 由 Mainline/EquipmentSummary.lua 填
+Module.ITEM_UPGRADE_WIDTH_TEXT = {}
+
+-- 属性图标样式: 每个样式是一张 属性键 -> 图标外观 的映射表
+-- 哪一格显示哪个属性由 Module.STAT_ICON_DEFS 决定, 样式表只管"这个属性长什么样"
+-- 字段: type = "texture" (用 texture) / "text" (用 text), r/g/b 染色, border 是否画边框
 local STAT_ICONS_STYLE = {
     ["Armory"] = {
-        { type = "texture", r = 224/255, g =  28/255, b =  28/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\crit.png", border = true },
-        { type = "texture", r =  14/255, g = 213/255, b = 155/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\haste.png", border = true },
-        { type = "texture", r = 146/255, g =  86/255, b = 255/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\mastery.png", border = true },
-        { type = "texture", r = 191/255, g = 191/255, b = 191/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\versatility.png", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "texture", r = 224/255, g =  28/255, b =  28/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_CRIT_RATING_SHORT.png", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "texture", r =  14/255, g = 213/255, b = 155/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_HASTE_RATING_SHORT.png", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "texture", r = 146/255, g =  86/255, b = 255/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_MASTERY_RATING_SHORT.png", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "texture", r = 191/255, g = 191/255, b = 191/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_VERSATILITY.png", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "texture", r = 243/255, g = 50/255, b = 50/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_STRENGTH_SHORT.png", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "texture", r = 210/255, g = 108/255, b = 209/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_INTELLECT_SHORT.png", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "防", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "texture", r = 243/255, g = 50/255, b = 50/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_STRENGTH_SHORT.png", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "texture", r =  255/255, g = 217/255, b =  85/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_AGILITY_SHORT.png", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "texture", r = 210/255, g = 108/255, b = 209/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_INTELLECT_SHORT.png", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "命", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "texture", r = 28/255, g = 138/255, b = 255/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_MANA_REGENERATION.png", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "躲", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "招", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "破", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "texture", r = 138/255, g = 180/255, b = 240/255, texture = "Interface\\AddOns\\ItemInfoOverlay\\Media\\icon\\stats_Armory\\ITEM_MOD_SPIRIT_SHORT.png", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "格", style = "", border = true },
     },
     ["GearStatSummary"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "", border = true },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "", border = true },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "", border = true },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "攻", style = "", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "法", style = "", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "防", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "力", style = "", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "敏", style = "", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "智", style = "", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "命", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "回", style = "", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "躲", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "招", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "破", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "精", style = "", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "格", style = "", border = true },
     },
     ["GearStatSummaryNoBorder"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "OUTLINE", border = false },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "OUTLINE", border = false },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "OUTLINE", border = false }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "爆", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "急", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "全", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "攻", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "法", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "防", style = "OUTLINE", border = false },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "力", style = "OUTLINE", border = false },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "敏", style = "OUTLINE", border = false },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "智", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "命", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "回", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "躲", style = "OUTLINE", border = false },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "招", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "破", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "精", style = "OUTLINE", border = false },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "格", style = "OUTLINE", border = false },
     },
     ["GearStatSummaryEn"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "", border = true },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "", border = true },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "", border = true },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "", border = true }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "", border = true },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "", border = true },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "", border = true },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "", border = true },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "AP", style = "", border = true },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "SP", style = "", border = true },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "Def", style = "", border = true },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "S", style = "", border = true },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "A", style = "", border = true },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "I", style = "", border = true },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "Hit", style = "", border = true },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "Mp", style = "", border = true },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "D", style = "", border = true },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "P", style = "", border = true },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "ArP", style = "", border = true },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "Sp", style = "", border = true },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "B", style = "", border = true },
     },
     ["GearStatSummaryEnNoBorder"] = {
-        { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "OUTLINE", border = false },
-        { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "OUTLINE", border = false },
-        { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "OUTLINE", border = false },
-        { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "OUTLINE", border = false }
+        ["ITEM_MOD_CRIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 104/255, b =  63/255, text = "C", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HASTE_RATING_SHORT"] = { type = "text", r = 252/255, g = 255/255, b =  23/255, text = "H", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MASTERY_RATING_SHORT"] = { type = "text", r = 198/255, g =  23/255, b = 255/255, text = "M", style = "OUTLINE", border = false },
+        ["ITEM_MOD_VERSATILITY"] = { type = "text", r =  23/255, g =  83/255, b = 191/255, text = "V", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ATTACK_POWER_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "AP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPELL_POWER_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "SP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DEFENSE_SKILL_RATING"] = { type = "text", r = 144/255, g = 164/255, b = 174/255, text = "Def", style = "OUTLINE", border = false },
+        ["ITEM_MOD_STRENGTH_SHORT"] = { type = "text", r = 255/255, g = 166/255, b =  38/255, text = "S", style = "OUTLINE", border = false },
+        ["ITEM_MOD_AGILITY_SHORT"] = { type = "text", r = 139/255, g = 195/255, b =  74/255, text = "A", style = "OUTLINE", border = false },
+        ["ITEM_MOD_INTELLECT_SHORT"] = { type = "text", r = 156/255, g = 123/255, b = 255/255, text = "I", style = "OUTLINE", border = false },
+        ["ITEM_MOD_HIT_RATING_SHORT"] = { type = "text", r = 255/255, g = 224/255, b = 102/255, text = "Hit", style = "OUTLINE", border = false },
+        ["ITEM_MOD_MANA_REGENERATION"] = { type = "text", r =   0/255, g = 172/255, b = 193/255, text = "Mp", style = "OUTLINE", border = false },
+        ["ITEM_MOD_DODGE_RATING"] = { type = "text", r = 127/255, g = 227/255, b = 196/255, text = "D", style = "OUTLINE", border = false },
+        ["ITEM_MOD_PARRY_RATING"] = { type = "text", r = 212/255, g = 180/255, b =  90/255, text = "P", style = "OUTLINE", border = false },
+        ["ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT"] = { type = "text", r = 161/255, g = 114/255, b =  60/255, text = "ArP", style = "OUTLINE", border = false },
+        ["ITEM_MOD_SPIRIT_SHORT"] = { type = "text", r = 255/255, g = 255/255, b = 255/255, text = "Sp", style = "OUTLINE", border = false },
+        ["ITEM_MOD_BLOCK_RATING"] = { type = "text", r = 142/255, g = 142/255, b = 168/255, text = "B", style = "OUTLINE", border = false },
     },
 }
+
+-- 属性图标一共几格 (XML 里固定 4 个, 版本文件通过 Module.STAT_ICON_DEFS 决定每格的含义)
+local MAX_STAT_ICONS = 4
+
+-- 实际占位的格数: 版本可以只定义 2~3 项, 没用到的格子不参与排版
+local function GetStatIconCount()
+    return math.min(#Module.STAT_ICON_DEFS, MAX_STAT_ICONS)
+end
+
+-- 第 i 格能显示的属性, 按优先级排好; 允许版本直接写字符串
+local function GetStatIconKeys(i)
+    local def = Module.STAT_ICON_DEFS[i]
+    if type(def) == "string" then
+        return { def }
+    end
+    return def
+end
+
+-- 某个属性在当前样式下的外观; 样式里没有这个属性时返回 nil (该格留空)
+local function GetStatIconInfo(key)
+    local iconStyle = key and STAT_ICONS_STYLE[Module:GetConfig(CONFIG_STAT_ICON_STYLE)]
+    return iconStyle and iconStyle[key]
+end
+
+-- 按样式表里的外观描述刷新一格属性图标; info 为空表示这一格没有对应属性
+local function ApplyStatIconAppearance(iconFrame, info)
+    local fontSize = Module:GetConfig(CONFIG_FONT_SIZE)
+    iconFrame:SetSize(fontSize, fontSize)
+
+    if not info then
+        iconFrame.Icon:Hide()
+        iconFrame.Text:Hide()
+        iconFrame.Backdrop:Hide()
+        return
+    end
+
+    iconFrame.Backdrop:SetVertexColor(info.r, info.g, info.b, 1)
+    if info.border then
+        iconFrame.Backdrop:Show()
+        iconFrame.Text:SetPoint("CENTER", iconFrame, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
+    else
+        iconFrame.Backdrop:Hide()
+        iconFrame.Text:SetPoint("CENTER", iconFrame, "CENTER", 0, 0)
+    end
+
+    if info.type == "texture" then
+        iconFrame.Icon:SetTexture(info.texture)
+        -- 图标素材是白色单色, 实际颜色由客户端按样式表里的 r/g/b 染色
+        iconFrame.Icon:SetVertexColor(info.r, info.g, info.b, 1)
+        iconFrame.Icon:Show()
+        iconFrame.Text:Hide()
+    else
+        iconFrame.Icon:Hide()
+        iconFrame.Text:SetFont(Module:GetConfig(CONFIG_FONT), fontSize - 1, info.style)
+        iconFrame.Text:SetText(info.text)
+        iconFrame.Text:SetTextColor(info.r, info.g, info.b)
+        iconFrame.Text:Show()
+    end
+end
 
 local STYLE = {
     ["Blizzard"] = {
@@ -128,6 +322,40 @@ local EQUIPMENT_SLOTS = {
     {slotId = 17, name = SECONDARYHANDSLOT}
 }
 
+-- 装备栏位列表: 版本差异 (如无限多出来的远程/圣物栏位) 由补充文件往里追加
+Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
+
+-- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
+-- 本文件在 EquipmentSummary.xml 顶部先于面板实例化执行, 所以这里补完栏位不必再重排
+Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
+if Module.HAS_RANGED_SLOT then
+    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = 18, name = rawget(_G, "RANGEDSLOT") or "Ranged", ranged = true }
+end
+
+-- 远程/圣物栏位在槽位表里的位置, 名称按职业区分
+local RANGED_SLOT_ID = 18
+
+-- 使用圣物(圣契/图腾/神像)的职业由客户端判断
+local function GetRangedSlotName(unit)
+    -- 优先按栏位里的物品判断
+    local link = GetInventoryItemLink(unit, RANGED_SLOT_ID)
+    if link then
+        local itemEquipLoc = select(9, C_Item.GetItemInfo(link))
+        if itemEquipLoc == "INVTYPE_RELIC" then
+            return RELICSLOT
+        elseif itemEquipLoc then
+            return RANGEDSLOT
+        end
+    end
+
+    -- 空栏位时按客户端给出的圣物栏信息判断 (如德鲁伊的神像)
+    if UnitHasRelicSlot and UnitHasRelicSlot(unit) then
+        return RELICSLOT
+    end
+
+    return RANGEDSLOT
+end
+
 local preview = false
 
 --------------------
@@ -156,106 +384,28 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     self.ItemLink:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE), style)
     self.ItemUpgrade:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE), style)
 
-    local iconStyle = STAT_ICONS_STYLE[Module:GetConfig(CONFIG_STAT_ICON_STYLE)]
-
-    self.CritIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.CritIcon.Backdrop:SetVertexColor(iconStyle[1].r, iconStyle[1].g, iconStyle[1].b, 1)
-    if iconStyle[1].border then
-        self.CritIcon.Backdrop:Show()
-        self.CritIcon.Text:SetPoint("CENTER", self.CritIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.CritIcon.Backdrop:Hide()
-        self.CritIcon.Text:SetPoint("CENTER", self.CritIcon, "CENTER", 0, 0)
+    -- 每格按"当前实际显示的属性"取外观; 还没有匹配结果时用该格的第一个候选属性
+    for i = 1, MAX_STAT_ICONS do
+        local iconFrame = self["StatIcon"..i]
+        local key = iconFrame.activeKey or (GetStatIconKeys(i) or {})[1]
+        ApplyStatIconAppearance(iconFrame, GetStatIconInfo(key))
     end
-    if iconStyle[1].type == "texture" then
-        self.CritIcon.Icon:SetTexture(iconStyle[1].texture)
-        self.CritIcon.Icon:Show()
-        self.CritIcon.Text:Hide()
-    elseif iconStyle[1].type == "text" then
-        self.CritIcon.Icon:Hide()
-        self.CritIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[1].style)
-        self.CritIcon.Text:SetText(iconStyle[1].text)
-        self.CritIcon.Text:SetTextColor(iconStyle[1].r, iconStyle[1].g, iconStyle[1].b)
-        self.CritIcon.Text:Show()
-    end
-
-    self.HasteIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.HasteIcon.Backdrop:SetVertexColor(iconStyle[2].r, iconStyle[2].g, iconStyle[2].b, 1)
-    if iconStyle[2].border then
-        self.HasteIcon.Backdrop:Show()
-        self.HasteIcon.Text:SetPoint("CENTER", self.HasteIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.HasteIcon.Backdrop:Hide()
-        self.HasteIcon.Text:SetPoint("CENTER", self.HasteIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[2].type == "texture" then
-        self.HasteIcon.Icon:SetTexture(iconStyle[2].texture)
-        self.HasteIcon.Icon:Show()
-        self.HasteIcon.Text:Hide()
-    elseif iconStyle[2].type == "text" then
-        self.HasteIcon.Icon:Hide()
-        self.HasteIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[2].style)
-        self.HasteIcon.Text:SetText(iconStyle[2].text)
-        self.HasteIcon.Text:SetTextColor(iconStyle[2].r, iconStyle[2].g, iconStyle[2].b)
-        self.HasteIcon.Text:Show()
-    end
-
-    self.MasteryIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.MasteryIcon.Backdrop:SetVertexColor(iconStyle[3].r, iconStyle[3].g, iconStyle[3].b, 1)
-    if iconStyle[3].border then
-        self.MasteryIcon.Backdrop:Show()
-        self.MasteryIcon.Text:SetPoint("CENTER", self.MasteryIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.MasteryIcon.Backdrop:Hide()
-        self.MasteryIcon.Text:SetPoint("CENTER", self.MasteryIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[3].type == "texture" then
-        self.MasteryIcon.Icon:SetTexture(iconStyle[3].texture)
-        self.MasteryIcon.Icon:Show()
-        self.MasteryIcon.Text:Hide()
-    elseif iconStyle[3].type == "text" then
-        self.MasteryIcon.Icon:Hide()
-        self.MasteryIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[3].style)
-        self.MasteryIcon.Text:SetText(iconStyle[3].text)
-        self.MasteryIcon.Text:SetTextColor(iconStyle[3].r, iconStyle[3].g, iconStyle[3].b)
-        self.MasteryIcon.Text:Show()
-    end
-
-    self.VersatilityIcon:SetSize(Module:GetConfig(CONFIG_FONT_SIZE), Module:GetConfig(CONFIG_FONT_SIZE))
-    self.VersatilityIcon.Backdrop:SetVertexColor(iconStyle[4].r, iconStyle[4].g, iconStyle[4].b, 1)
-    if iconStyle[4].border then
-        self.VersatilityIcon.Backdrop:Show()
-        self.VersatilityIcon.Text:SetPoint("CENTER", self.VersatilityIcon, "CENTER", Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_X), Module:GetConfig(CONFIG_STAT_ICON_TEXT_OFFSET_Y))
-    else
-        self.VersatilityIcon.Backdrop:Hide()
-        self.VersatilityIcon.Text:SetPoint("CENTER", self.VersatilityIcon, "CENTER", 0, 0)
-    end
-    if iconStyle[4].type == "texture" then
-        self.VersatilityIcon.Icon:SetTexture(iconStyle[4].texture)
-        self.VersatilityIcon.Icon:Show()
-        self.VersatilityIcon.Text:Hide()
-    elseif iconStyle[4].type == "text" then
-        self.VersatilityIcon.Icon:Hide()
-        self.VersatilityIcon.Text:SetFont(Module:GetConfig(CONFIG_FONT), Module:GetConfig(CONFIG_FONT_SIZE) - 1, iconStyle[4].style)
-        self.VersatilityIcon.Text:SetText(iconStyle[4].text)
-        self.VersatilityIcon.Text:SetTextColor(iconStyle[4].r, iconStyle[4].g, iconStyle[4].b)
-        self.VersatilityIcon.Text:Show()
-    end
-
     self:SetHeight(Module:GetConfig(CONFIG_FONT_SIZE))
 
     if Module:GetConfig(CONFIG_SLOT_NAME) then
-        self.CritIcon:SetPoint("LEFT", self.SlotName, "RIGHT", 2, 0)
+        self.StatIcon1:SetPoint("LEFT", self.SlotName, "RIGHT", 2, 0)
 
         self.SlotName:SetSize(Module:GetConfig(CONFIG_FONT_SIZE) * 3, Module:GetConfig(CONFIG_FONT_SIZE))
         self.SlotName:Show()
     else
-        self.CritIcon:SetPoint("LEFT", self)
+        self.StatIcon1:SetPoint("LEFT", self)
         self.SlotName:Hide()
     end
 
     if Module:GetConfig(CONFIG_STAT_ICON) then
-        self.ItemLevel:SetPoint("LEFT", self.VersatilityIcon, "RIGHT", 8, 0)
+        -- 物品等级接在最后一个"有效的"属性图标后面
+        local lastIcon = math.max(GetStatIconCount(), 1)
+        self.ItemLevel:SetPoint("LEFT", self["StatIcon"..lastIcon], "RIGHT", 8, 0)
     elseif Module:GetConfig(CONFIG_SLOT_NAME) then
         self.ItemLevel:SetPoint("LEFT", self.SlotName, "RIGHT", 8, 0)
         self:ToggleStats()
@@ -273,13 +423,14 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
     self.ItemLevel:SetWidth(itemLevelWidth + 8)
 
-    if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+    if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
         if itemUpgradeWidth == 0 then
             local temp = self.ItemUpgrade:GetText()
+            local upgradeWidthText = Module.ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)] or ""
             if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_REMOVE_BRACKETS) then
-                self.ItemUpgrade:SetText(ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)])
+                self.ItemUpgrade:SetText(upgradeWidthText)
             else
-                self.ItemUpgrade:SetText("["..ITEM_UPGRADE_WIDTH_TEXT[Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK_STYLE)].."]")
+                self.ItemUpgrade:SetText("["..upgradeWidthText.."]")
             end
             itemUpgradeWidth = self.ItemUpgrade:GetUnboundedStringWidth()
             self.ItemUpgrade:SetText(temp)
@@ -321,22 +472,17 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
             itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         end
 
-        -- 从API获取属性, 而非鼠标提示, 避免绿字分布被附魔/宝石污染
+        -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
         local stats = C_Item.GetItemStats(itemLink)
-        if Module:GetConfig(CONFIG_STAT_ICON) and stats then
-            self:ToggleStats(
-                stats.ITEM_MOD_CRIT_RATING_SHORT and stats.ITEM_MOD_CRIT_RATING_SHORT > 0,
-                stats.ITEM_MOD_HASTE_RATING_SHORT and stats.ITEM_MOD_HASTE_RATING_SHORT > 0,
-                stats.ITEM_MOD_MASTERY_RATING_SHORT and stats.ITEM_MOD_MASTERY_RATING_SHORT > 0,
-                stats.ITEM_MOD_VERSATILITY and stats.ITEM_MOD_VERSATILITY > 0
-            )
+        if Module:GetConfig(CONFIG_STAT_ICON) then
+            self:ToggleStats(stats)
         else
             self:ToggleStats()
         end
 
         self.ItemLevel:SetText(itemLevel)
 
-        if Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
+        if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
             local itemUpgradeInfo = C_Item.GetItemUpgradeInfo(itemLink)
             if itemUpgradeInfo and itemUpgradeInfo.trackString then
                 self.ItemLink:SetWidth(itemLinkWidth)
@@ -393,29 +539,30 @@ function IIOEquipmentSummaryEntryMixin:Clear()
 end
 
 
-function IIOEquipmentSummaryEntryMixin:ToggleStats(crit, haste, mastery, versatility)
-    if crit then
-        self.CritIcon:Show()
-    else
-        self.CritIcon:Hide()
-    end
+-- stats 为 C_Item.GetItemStats 的结果 (键为属性名, 值为数值); 传 nil 表示清空
+function IIOEquipmentSummaryEntryMixin:ToggleStats(stats)
+    for i = 1, MAX_STAT_ICONS do
+        local iconFrame = self["StatIcon"..i]
+        local key
 
-    if haste then
-        self.HasteIcon:Show()
-    else
-        self.HasteIcon:Hide()
-    end
+        -- 一格可能有多个属性, 按定义顺序取第一个有值的
+        for _, candidate in ipairs(GetStatIconKeys(i) or {}) do
+            local value = stats and stats[candidate]
+            if value and value > 0 then
+                key = candidate
+                break
+            end
+        end
 
-    if mastery then
-        self.MasteryIcon:Show()
-    else
-        self.MasteryIcon:Hide()
-    end
+        -- 记住这一格当前显示的是什么, 样式/字号变化时按它重画
+        iconFrame.activeKey = key
+        ApplyStatIconAppearance(iconFrame, GetStatIconInfo(key))
 
-    if versatility then
-        self.VersatilityIcon:Show()
-    else
-        self.VersatilityIcon:Hide()
+        if key then
+            iconFrame:Show()
+        else
+            iconFrame:Hide()
+        end
     end
 end
 
@@ -434,39 +581,55 @@ end
 
 IIOEquipmentSummaryFrameMixin = {}
 
-function IIOEquipmentSummaryFrameMixin:OnLoad()
-    BackdropTemplateMixin.OnBackdropLoaded(self)
+-- 槽位布局可以重跑: 面板由 XML 直接实例化, OnLoad 早于版本补充文件加载,
+-- 版本文件往 Module.EQUIPMENT_SLOTS 里补完栏位后需要调用 Module:RelayoutEquipmentSlots()
+local function LayoutSlots(frame)
+    frame.slots = frame.slots or {}
+    frame.slotNum = 0
 
-    self.slots = {}
-    self.slotNum = 0
-
-    local lastRegion = self.SubTitle
+    local lastRegion = frame.SubTitle
     for i, slot in ipairs(EQUIPMENT_SLOTS) do
         local slotId = slot.slotId
 
-        if not self.slots[slotId] then
-            self.slots[slotId] = CreateFrame("Frame", nil, self, "IIOEquipmentSummaryEntryTemplate")
+        if not frame.slots[slotId] then
+            frame.slots[slotId] = CreateFrame("Frame", nil, frame, "IIOEquipmentSummaryEntryTemplate")
         end
 
-        self.slots[slotId]:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -2)
-        self.slots[slotId]:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -2)
-        self.slots[slotId]:Show()
+        frame.slots[slotId]:ClearAllPoints()
+        frame.slots[slotId]:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -2)
+        frame.slots[slotId]:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -2)
+        frame.slots[slotId]:Show()
 
-        self.slots[slotId].slotName = slot.name
-        self.slots[slotId].SlotName.Text:SetText(slot.name)
+        frame.slots[slotId].slotName = slot.name
+        frame.slots[slotId].SlotName.Text:SetText(slot.name)
 
-        self.slotNum = self.slotNum + 1
-        lastRegion = self.slots[slotId]
+        frame.slotNum = frame.slotNum + 1
+        lastRegion = frame.slots[slotId]
     end
 
-    self.InfoText:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -10)
-    self.InfoText:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -10)
+    frame.InfoText:ClearAllPoints()
+    frame.InfoText:SetPoint("TOPLEFT", lastRegion, "BOTTOMLEFT", 0, -10)
+    frame.InfoText:SetPoint("TOPRIGHT", lastRegion, "BOTTOMRIGHT", 0, -10)
+end
+
+function Module:RelayoutEquipmentSlots()
+    for _, frame in ipairs({ IIOEquipmentSummaryPlayerFrame, IIOEquipmentSummaryInspectFrame }) do
+        if frame then
+            LayoutSlots(frame)
+        end
+    end
+end
+
+function IIOEquipmentSummaryFrameMixin:OnLoad()
+    BackdropTemplateMixin.OnBackdropLoaded(self)
+
+    LayoutSlots(self)
 
     self.ItemStatsTips:SetScript("OnEnter", function (button)
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["equipmentSummary.itemStats.tips.title"])
         GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.line1"], 1, 1, 1)
-        if self.level then
+        if self.level and Utils.GetCombatStatsRatings then
             GameTooltip:AddLine(" ")
             local critRating = Utils.GetCombatStatsRatings("ITEM_MOD_CRIT_RATING_SHORT", self.level)
             local hasteRating = Utils.GetCombatStatsRatings("ITEM_MOD_HASTE_RATING_SHORT", self.level)
@@ -532,13 +695,16 @@ function IIOEquipmentSummaryFrameMixin:UpdateAppearance()
 
     self:SetBackdropColor(0, 0, 0, Module:GetConfig(CONFIG_BACKDROP_ALPHA) * 0.01)
 
+    local statIconCount = GetStatIconCount()
+    local statIconWidth = Module:GetConfig(CONFIG_FONT_SIZE) * statIconCount + math.max(statIconCount - 1, 0)
+
     local width = 12                                                                                        -- 左侧边距
             + (Module:GetConfig(CONFIG_SLOT_NAME) and (Module:GetConfig(CONFIG_FONT_SIZE) * 3) or 0)        -- 槽位名称宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) and Module:GetConfig(CONFIG_STAT_ICON)) and 2 or 0)      -- 槽位名称与属性图标间距
-            + (Module:GetConfig(CONFIG_STAT_ICON) and (Module:GetConfig(CONFIG_FONT_SIZE) * 4 + 3) or 0)    -- 属性图标宽度
+            + (Module:GetConfig(CONFIG_STAT_ICON) and statIconWidth or 0)                                   -- 属性图标宽度
             + ((Module:GetConfig(CONFIG_SLOT_NAME) or Module:GetConfig(CONFIG_STAT_ICON)) and 8 or 0)       -- 槽位名称/属性图标与物品等级间距
             + itemLevelWidth + 8 + itemLinkWidth                                                            -- 物品等级和物品名称宽度
-            + (Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0)                   -- 物品升级宽度
+            + (Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
             + 12                                                                                            -- 右侧边距
 
     self:SetWidth(width)
@@ -578,10 +744,21 @@ local function RefreshOnItemLoad(frame, itemLink)
     end)
 end
 
+-- 异步数据(如宝石)到位后合并刷新: 同一批回调只重算一次, 不必每个回调各刷一遍
+function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
+    if self.delayedRefreshTimer then
+        return
+    end
+    self.delayedRefreshTimer = C_Timer.NewTimer(0.05, function()
+        self.delayedRefreshTimer = nil
+        self:Refresh()
+    end)
+end
+
 function IIOEquipmentSummaryFrameMixin:Refresh()
     if not self:IsShown() then return end
     if self.unit then
-        local name = UnitNameUnmodified(self.unit)
+        local name = GetDisplayUnitName(self.unit)
         local level = UnitLevel(self.unit)
         self.level = level
         local className, classFilename = UnitClass(self.unit)
@@ -594,6 +771,15 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
         self.Title:SetText(name)
 
+        -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
+        -- (该栏位由 Module.HAS_RANGED_SLOT 决定, 正式服没有, 所以直接看有没有这一栏)
+        if self.slots[RANGED_SLOT_ID] then
+            local rangedSlot = self.slots[RANGED_SLOT_ID]
+            local rangedSlotName = GetRangedSlotName(self.unit)
+            rangedSlot.slotName = rangedSlotName
+            rangedSlot.SlotName.Text:SetText(rangedSlotName)
+        end
+
         local primaryStat
         local totalStats = {}
 
@@ -602,6 +788,9 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         local itemSetsBonus = {}
         local itemUnique = {}
 
+        -- 装等合计: 分子按"栏位"累加, 分母固定为栏位总数 (见函数末尾的除法)。
+        -- 暴雪平均装等规则: 空栏位按 0 计入, 不会因为少穿一件就把平均值抬上去;
+        -- 双手武器占两个栏位, 因此它的装等要算两份 (由下面 16/17 空槽的补位逻辑补第二份)
         local totalItemLevel, totalPvpItemLevel = 0, 0
         local hasEnchantNum, maxEnchantNum = 0, 0
         local gemNum, socketNum = 0, 0
@@ -624,13 +813,13 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
                 if itemLevel then
+                    -- 每件装备在自己的栏位里只累加一次, 双手武器的第二份交给下面的补位逻辑
                     totalItemLevel = totalItemLevel + itemLevel
                     totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                 end
 
-                -- 从鼠标提示中获取物品属性, 以获得正确的主属性及附魔、宝石提供的属性
-                -- C_Item.GetItemStats(link)
-                local stats, pstat = Utils.GetItemStatsFromTooltipInfo(tooltipInfo)
+                -- 物品属性: 全部取 C_Item.GetItemStats (提示里的数值描述两端都不统一, 不解析)
+                local stats, pstat = Utils.GetItemStats(link)
 
                 if stats then
                     for stat, value in pairs(stats) do
@@ -668,20 +857,25 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     end
                 end
 
-                -- 宝石检查
+                -- 宝石检查: 宝石 ID 按链接缓存, 不再逐孔位调用 C_Item.GetItemGemID
+                local gemIDs = Utils.GetItemGemIDs(link)
                 for j = 1, 3 do
-                    local gemID = C_Item.GetItemGemID(link, j)
+                    local gemID = gemIDs[j]
 
                     if gemID then
                         gemNum = gemNum + 1
 
-                        -- 如果有未加载的宝石，则在加载后刷新
-                        local gemItem = Item:CreateFromItemID(gemID)
-
-                        if not gemItem:IsItemDataCached() then
-                            gemItem:ContinueOnItemLoad(function()
-                                self:Refresh()
-                            end)
+                        -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
+                        if not C_Item.IsItemDataCachedByID(gemID) then
+                            self.loadingGems = self.loadingGems or {}
+                            if not self.loadingGems[gemID] then
+                                self.loadingGems[gemID] = true
+                                local gemItem = Item:CreateFromItemID(gemID)
+                                gemItem:ContinueOnItemLoad(function()
+                                    self.loadingGems[gemID] = nil
+                                    self:ScheduleDelayedRefresh()
+                                end)
+                            end
                         end
                     end
                 end
@@ -713,10 +907,10 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                     end
                 end
 
-                if Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
+                if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
                     -- 使用PvP物品等级
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-                elseif Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
+                elseif Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
                     -- 随PvP状态动态调整
                     entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
                 else
@@ -724,16 +918,22 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
                 end
 
             else
+                -- 主手/副手栏位 (16/17) 为空时: 双手武器和远程武器会独占这两个栏位,
+                -- 于是另一栏必定是空的, 去对侧栏位确认拿到的是一件"占两栏"的武器,
+                -- 再把它的装等补记一次 —— 暴雪的平均装等同样把双手武器按主手+副手两件计算,
+                -- 分母保持"栏位数"不变才能和游戏内的平均值对上
                 if i == 16 or i == 17 then
-                    link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)
+                    link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)   -- 当前是副手就看主手, 反之亦然
                     if link then
                         RefreshOnItemLoad(self, link)
 
                         local loc = select(9, C_Item.GetItemInfo(link))
                         if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
+                            -- 装等取主手栏位(16)的提示数据: 当前槽是空的, 提示里没有可用数值
                             local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(C_TooltipInfo.GetInventoryItem(self.unit, i == 17 and 16 or 17))
 
                             if itemLevel then
+                                -- 补上"另一只手"那一份
                                 totalItemLevel = totalItemLevel + itemLevel
                                 totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
                             end
@@ -744,15 +944,23 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             end
         end
 
-        self:RefreshItemLevelAndSpec(totalItemLevel / 16, totalPvpItemLevel / 16)
+        -- 分母是栏位总数 (含空栏位, Forever 多一个圣物/远程栏就多一格):
+        -- 空栏位按 0 计入, 所以缺件会拉低平均值, 与暴雪的平均装等一致;
+        -- 双手武器在上面已补成两份, 分子正好对应"每栏一件"
+        self:RefreshItemLevelAndSpec(totalItemLevel / #EQUIPMENT_SLOTS, totalPvpItemLevel / #EQUIPMENT_SLOTS)
 
         local text = ""
 
         if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
-            text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d    |cffffd200%s: |r|c%s%d|r / %d\n",
-            C_Item.GetItemClassInfo(8), hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum,
-            C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
-            text = text.."\n"
+            text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
+            ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
+
+            if ItemInfoOverlay.HasItemSockets then
+                text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
+                C_Item.GetItemClassInfo(3), gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
+            end
+
+            text = text.."\n\n"
         end
 
         if numItemSets > 0 then
@@ -792,66 +1000,24 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
         self.InfoText:SetText(text)
 
         if Module:GetConfig(CONFIG_ITEM_STATS) then
-            local critBonus, critBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CRIT_RATING_SHORT", totalStats.ITEM_MOD_CRIT_RATING_SHORT, level)
-            local hasteBonus, hasteBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_HASTE_RATING_SHORT", totalStats.ITEM_MOD_HASTE_RATING_SHORT, level)
-            local masteryBonus, masteryBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_MASTERY_RATING_SHORT", totalStats.ITEM_MOD_MASTERY_RATING_SHORT, level)
-            local versBonus, versBonus2 = Utils.CalculateStatsRatings("ITEM_MOD_VERSATILITY", totalStats.ITEM_MOD_VERSATILITY, level)
-            local masteryCoefficient = (self.unit == "player" and select(2, GetMasteryEffect()))
-
-            local text1 = (
-                format("|cffffd200%s:|r\n", L["equipmentSummary.equipmentStats"])..
-                format("    %s: \n", _G[primaryStat] or L["equipmentSummary.mainStat"])..
-                format("    %s: \n", ITEM_MOD_STAMINA_SHORT.."")..
-                format("    %s: \n", ITEM_MOD_CRIT_RATING_SHORT.."")..
-                format("    %s: \n", ITEM_MOD_HASTE_RATING_SHORT)..
-                format("    %s: \n", ITEM_MOD_MASTERY_RATING_SHORT)..
-                format("    %s: \n", ITEM_MOD_VERSATILITY)
-            )
-            local text2 = ( -- 属性数值
-                "\n"..
-                format("|cffffffff%d|r\n", totalStats[primaryStat] or 0)..
-                format("|cffffffff%d|r\n", totalStats.ITEM_MOD_STAMINA_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_CRIT_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_HASTE_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_MASTERY_RATING_SHORT or 0)..
-                format("|cff00ff00%d|r\n", totalStats.ITEM_MOD_VERSATILITY or 0)
-            )
-            local text3 = ( -- 属性百分比
-                "\n\n\n"..
-                format(" |c%s%s|r\n", (critBonus2 and "ffffff00") or "ff00ff00", (critBonus and format("%.1f%%", critBonus)) or "")..
-                format(" |c%s%s|r\n", (hasteBonus2 and "ffffff00") or "ff00ff00", (hasteBonus and format("%.1f%%", hasteBonus)) or "")..
-                format(" |c%s%s|r%s\n", (masteryBonus2 and "ffffff00") or "ff00ff00", (masteryBonus and format("%.1f%%", masteryBonus)) or "", (masteryCoefficient and format(" (x%.2f)", masteryCoefficient) or ""))..
-                format(" |c%s%s|r\n", (versBonus2 and "ffffff00") or "ff00ff00", (versBonus and format("%.1f%%|cff7f7f7f/|r%.1f%%", versBonus, versBonus / 2)) or "")
-            )
-
-            -- 次要属性 (加速 吸血 闪避)
-            if totalStats.ITEM_MOD_CR_SPEED_SHORT and totalStats.ITEM_MOD_CR_SPEED_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_SPEED_SHORT", totalStats.ITEM_MOD_CR_SPEED_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_SPEED_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_SPEED_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
-            if totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT and totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_LIFESTEAL_SHORT", totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_LIFESTEAL_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_LIFESTEAL_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
-            if totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT and totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT > 0 then
-                local bonus, bonus2 = Utils.CalculateStatsRatings("ITEM_MOD_CR_AVOIDANCE_SHORT", totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT, level)
-                text1 = text1..format("    %s: \n", ITEM_MOD_CR_AVOIDANCE_SHORT)
-                text2 = text2..format("|cff007fff%d|r\n", totalStats.ITEM_MOD_CR_AVOIDANCE_SHORT or 0)
-                text3 = text3..format(" |c%s%s|r\n", (bonus2 and "ffffff00") or "ff007fff", (bonus and format("%.1f%%", bonus)) or "")
-            end
+            local def = Module.STAT_DEF
+            local ctx = {
+                level = level,
+                masteryCoefficient = (Module.HAS_MASTERY_COEFFICIENT and self.unit == "player" and select(2, GetMasteryEffect())) or nil,
+            }
+            local text1, text2, text3 = BuildStatTexts(def, totalStats, primaryStat, ctx)
 
             self.ItemStatsText1:SetText(text1)
             self.ItemStatsText2:SetText(text2)
-            self.ItemStatsText3:SetText(text3)
+            -- 无限没有装等-属性换算曲线, 百分比整列隐藏
+            self.ItemStatsText3:SetShown(def.percentColumn)
+            self.ItemStatsText3:SetText(def.percentColumn and text3 or "")
             self.ItemStatsTips:Show()
         else
             self.ItemStatsText1:SetText()
             self.ItemStatsText2:SetText()
             self.ItemStatsText3:SetText()
+            self.ItemStatsText3:SetShown(true)
             self.ItemStatsTips:Hide()
         end
 
@@ -866,31 +1032,22 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
             + 12
 
         self:SetHeight(height)
-    else
-
     end
 end
 
 function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel)
     local className, classFilename = UnitClass(self.unit)
     local classColor = C_ClassColor.GetClassColor(classFilename)
-    local hexColorMarkup = "|cfffffff"
+    local hexColorMarkup = "|cffffffff"
 
     if classColor then
         hexColorMarkup = classColor:GenerateHexColorMarkup()
     end
 
+    -- 专精: 各版本的取法不同, 分别在 Mainline/Utils.lua 与 Forever/Utils.lua 里实现
     local specName, specIcon
-    if self.unit == "player" then
-        local specIndex = C_SpecializationInfo.GetSpecialization()
-        if specIndex then
-            _, specName, _, specIcon = C_SpecializationInfo.GetSpecializationInfo(specIndex)
-        end
-    else
-        local specID = C_SpecializationInfo.GetInspectSpecialization(self.unit)
-        if specID and not issecretvalue(specID) and specID ~= 0 then
-            _, specName, _, specIcon = GetSpecializationInfoByID(specID)
-        end
+    if Utils.GetSpecNameAndIcon then
+        specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)
     end
 
     if pvpItemLevel and pvpItemLevel > itemLevel then
@@ -907,10 +1064,71 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
     end
 end
 
+-- 无限等客户端把面板的标签页竖排在面板右侧 (例如 CharacterFrameModeTabs: 64x383),
+-- 装备总览如果锚在面板右上角就会被这列标签挡住, 需要改锚到标签栏的右侧.
+-- 命名可能是 "<面板名>ModeTabs", 也可能是多个面板复用同一个标签栏, 所以依次尝试.
+local function GetSideTabs(frame)
+    if not (frame and frame.GetName and frame:IsShown()) then
+        return nil
+    end
+
+    -- 面板自己的标签栏
+    local name = frame:GetName()
+    local tabs = name and _G[name.."ModeTabs"]
+    if tabs and tabs:IsShown() then
+        return tabs
+    end
+
+    -- 复用同一列标签栏的面板: 标签栏与面板在横向上有重叠
+    tabs = CharacterFrameModeTabs
+    if tabs and tabs:IsShown() then
+        local tabsLeft, tabsRight = tabs:GetLeft(), tabs:GetRight()
+        local frameLeft, frameRight = frame:GetLeft(), frame:GetRight()
+        if tabsLeft and tabsRight and frameLeft and frameRight
+            and tabsLeft < frameRight and tabsRight > frameLeft then
+            return tabs
+        end
+    end
+
+    -- 标签栏作为面板子元素时的兜底: 名字带 Tab 且竖排
+    if frame.GetChildren then
+        for _, child in ipairs({ frame:GetChildren() }) do
+            local childName = child.GetName and child:GetName()
+            if childName and childName:find("Tab") and child:IsShown()
+                and child:GetWidth() < child:GetHeight() then
+                return child
+            end
+        end
+    end
+
+    return nil
+end
+
+-- 标签栏只是用来避开横向遮挡, 它的顶端通常和面板顶端不在一条线上:
+-- 返回按面板顶部对齐所需的纵向补偿, 免得总览贴在标签栏顶端而不是窗口顶端
+local function GetTopDelta(tabs, panel)
+    local tabsTop = tabs.GetTop and tabs:GetTop()
+    local panelTop = panel and panel.GetTop and panel:GetTop()
+    if tabsTop and panelTop then
+        return panelTop - tabsTop
+    end
+    return 0
+end
+
 local function UpdateSummaryPoints()
     local characterRelative = CharacterFrame
     if CCS_TOAST then
         characterRelative = CharacterFrameBg
+    end
+
+    local anchorFrame, anchorPoint = characterRelative, "TOPRIGHT"
+    local anchorY = 0
+    if Module.ANCHOR_TO_SIDE_TABS and not CCS_TOAST then
+        local tabs = GetSideTabs(characterRelative)
+        if tabs then
+            anchorFrame, anchorPoint = tabs, "TOPRIGHT"
+            anchorY = GetTopDelta(tabs, characterRelative)
+        end
     end
 
     if preview then
@@ -928,17 +1146,24 @@ local function UpdateSummaryPoints()
 
         if PaperDollFrame:IsVisible() then
             IIOEquipmentSummaryInspectFrame:SetParent(PaperDollFrame)
-            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", characterRelative, "TOPRIGHT", 2, 0)
+            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, anchorY)
         else
             IIOEquipmentSummaryInspectFrame:SetParent(InspectFrame)
-            IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
+
+            -- 观察面板同样有竖排标签栏, 锚在面板右上角会被挡住
+            local inspectTabs = Module.ANCHOR_TO_SIDE_TABS and GetSideTabs(InspectFrame)
+            if inspectTabs then
+                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", inspectTabs, "TOPRIGHT", 2, GetTopDelta(inspectTabs, InspectFrame))
+            else
+                IIOEquipmentSummaryInspectFrame:SetPoint("TOPLEFT", InspectFrame, "TOPRIGHT", 2, 0)
+            end
         end
     elseif Module:GetConfig(CONFIG_PLAYER_ENABLE) and PaperDollFrame:IsVisible() then
         IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Show()
 
         IIOEquipmentSummaryPlayerFrame:SetParent(PaperDollFrame)
-        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", characterRelative, "TOPRIGHT", 2, 0)
+        IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", anchorFrame, anchorPoint, 2, anchorY)
     else
         IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Hide()
@@ -1033,3 +1258,29 @@ function Module:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
     ScheduleRefresh()
 end
 Module:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
+
+-- 天赋点变化: 无限的专精是按天赋点数推出来的, 改天赋后要重算
+local function RefreshPlayerSummary()
+    if IIOEquipmentSummaryPlayerFrame and IIOEquipmentSummaryPlayerFrame:IsShown() then
+        IIOEquipmentSummaryPlayerFrame:Refresh()
+    end
+end
+
+function Module:CHARACTER_POINTS_CHANGED()
+    RefreshPlayerSummary()
+end
+Module:RegisterEvent("CHARACTER_POINTS_CHANGED")
+
+function Module:TRAIT_CONFIG_UPDATED()
+    RefreshPlayerSummary()
+end
+Module:RegisterEvent("TRAIT_CONFIG_UPDATED")
+
+-- 观察对象的天赋数据到达: 重算装备总览(专精靠天赋点数, 数据晚于装备到达)
+function Module:INSPECT_READY(guid)
+    local frame = Module.REFRESH_ON_INSPECT_READY and IIOEquipmentSummaryInspectFrame
+    if frame and frame:IsShown() and frame.unit and UnitGUID(frame.unit) == guid then
+        frame:Refresh()
+    end
+end
+Module:RegisterEvent("INSPECT_READY")

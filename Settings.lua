@@ -9,6 +9,20 @@ local LibBlzSettings = LibStub("LibBlzSettings-1.0")
 local CONTROL_TYPE = LibBlzSettings.CONTROL_TYPE
 local SETTING_TYPE = LibBlzSettings.SETTING_TYPE
 
+-- LibBlzSettings 的 require 需要函数形式, 这里只是包装客户端能力常量
+local function requireMainlineClient()
+    return ItemInfoOverlay.IsMainlineClient
+end
+
+local function requireItemSockets()
+    return ItemInfoOverlay.HasItemSockets
+end
+
+-- 三系天赋点行只在能读天赋树的版本 (无限服) 里存在, 由 Forever 的版本模块打开
+local function requireTalentPoints()
+    return ItemInfoOverlay.HasTalentPoints
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -69,6 +83,18 @@ local settings = {
             tooltip = L["tooltip.itemLevel.tooltip"],
             key = "tooltip.itemLevel.enable",
             default = true
+        },
+        {
+            -- 鼠标提示天赋信息
+            controlType = CONTROL_TYPE.CHECKBOX,
+            settingType = SETTING_TYPE.ADDON_VARIABLE,
+            name = L["tooltip.talentPoints.title"],
+            tooltip = L["tooltip.talentPoints.tooltip"],
+            key = "tooltip.talentPoints.enable",
+            default = true,
+            isVisible = function ()
+                return requireTalentPoints()
+            end
         },
         {
             -- 聊天链接增强
@@ -151,7 +177,8 @@ local settings = {
             name = L["weeklyRewards.obstruction.title"],
             tooltip = L["weeklyRewards.obstruction.tooltip"],
             key = "weeklyRewards.obstruction.enable",
-            default = false
+            default = false,
+            require = requireMainlineClient
         }
     },
     subCategorys = {
@@ -401,6 +428,7 @@ local settings = {
                             name = L["itemInfoOverlay.extraInfo.pvpItemLevel"],
                             key = "itemInfoOverlay.extraInfo.pvpItemLevel",
                             default = true,
+                            require = requireMainlineClient,
                             onValueChanged = function(value)
                                 ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                             end,
@@ -640,6 +668,7 @@ local settings = {
                     tooltip = L["characterFrame.pvpItemLevel.tooltip"],
                     key = "characterFrame.pvpItemLevel.enable",
                     default = true,
+                    require = requireMainlineClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                     end,
@@ -824,6 +853,7 @@ local settings = {
                     tooltip = L["characterFrame.socket.tooltip"],
                     key = "characterFrame.socket.enable",
                     default = true,
+                    require = requireItemSockets,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
                     end,
@@ -1224,6 +1254,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemLevel.style.tooltip"],
                     key = "equipmentSummary.itemLevel.style",
                     default = 1,
+                    require = requireMainlineClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:Refresh()
                         IIOEquipmentSummaryInspectFrame:Refresh()
@@ -1260,6 +1291,7 @@ local settings = {
                     tooltip = L["equipmentSummary.itemUpgradeTrack.tooltip"],
                     key = "equipmentSummary.itemUpgradeTrack.enable",
                     default = true,
+                    require = requireMainlineClient,
                     onValueChanged = function(value)
                         IIOEquipmentSummaryPlayerFrame:UpdateAppearance()
                         IIOEquipmentSummaryInspectFrame:UpdateAppearance()
@@ -1388,6 +1420,7 @@ local settings = {
                     tooltip = L["color.itemLevel.itemUpgrade.tooltip"],
                     key = "color.itemLevel.itemUpgrade",
                     default = true,
+                    require = requireMainlineClient,
                     onValueChanged = function(value)
                         ItemInfoOverlay.Modules.itemInfoOverlay:UpdateAllAppearance()
                         ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
@@ -1586,6 +1619,42 @@ local settings = {
                         if not value then
                             ItemInfoOverlay:GetModule("itemInfoOverlay"):DisableItemInfoOverlayByType("Merchant")
                         end
+                    end
+                },
+                {
+                    -- 掉落拾取窗口
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.loot.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.loot.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.loot",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshLootOverlays()
+                    end
+                },
+                {
+                    -- 掷骰提示
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.groupLoot.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.groupLoot.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.groupLoot",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshGroupLootOverlays()
+                    end
+                },
+                {
+                    -- 邮件列表
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["itemInfoOverlay.frames.blizzard.mail.title"],
+                    tooltip = L["itemInfoOverlay.frames.blizzard.mail.tooltip"],
+                    key = "itemInfoOverlay.frames.blizzard.mail",
+                    default = true,
+                    onValueChanged = function(value)
+                        ItemInfoOverlay:GetModule("itemInfoOverlay"):RefreshMailOverlays()
                     end
                 },
                 {

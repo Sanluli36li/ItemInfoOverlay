@@ -32,6 +32,27 @@ local pool = CreateFramePool("Frame", UIParent, "IIOItemInfoOverlayTemplate")
 -- 渲染版本号: 外观/颜色/学会配方等变化时递增, 使各浮层的"同链接跳过"失效
 local renderVersion = 0
 
+-- 判断按钮是否属于某个界面: 逐层向上比对父框体 (最多 4 层, 覆盖模板嵌套)
+-- 掉落拾取窗口等界面没有自己的更新钩子可挂, 只能靠按钮的归属来区分
+local function IsButtonInFrame(button, frame)
+    if not frame or not button or not button.GetParent then
+        return false
+    end
+
+    local parent = button:GetParent()
+    for _ = 1, 4 do
+        if not parent then
+            return false
+        end
+        if parent == frame then
+            return true
+        end
+        parent = parent.GetParent and parent:GetParent() or nil
+    end
+
+    return false
+end
+
 local POINTS = {
     "TOPLEFT",
     "TOP",
@@ -155,8 +176,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
         end
 
         if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession then
-            if itemLevel and itemLevel > 1 then
-                -- 物品等级为1的装备不显示, 如此可以过滤掉大部分的衬衣和战袍
+            if itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
                 itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
             end
             -- 装备部位
@@ -167,7 +187,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
                     itemTypeText = itemSubType
                 else
                     -- 其他: 护甲类型和装备栏位
-                    if Utils.IsPerferedArmorType(classID, subclassID, itemEquipLoc) then
+                    if Utils.IsPreferredArmorType(classID, subclassID, itemEquipLoc) then
                         itemTypeText = _G[itemEquipLoc]
                     else
                         -- 非偏好护甲类型: 显示红色
@@ -365,11 +385,10 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-        --[[
         if not itemLevel then
-            itemLevel = C_Item.GetCurrentItemLevel(itemLocation)
+            -- 无限等客户端的物品提示不显示装等, 走物品数据兜底
+            itemLevel = Utils.GetItemLevelFallback(itemLink, itemLocation)
         end
-        ]]
 
         self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
 
@@ -394,11 +413,10 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
         local tooltipInfo = C_TooltipInfo.GetHyperlink(itemLink)
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-        --[[
         if not itemLevel then
-            itemLevel = C_Item.GetDetailedItemLevelInfo(itemLink)
+            -- 无限等客户端的物品提示不显示装等, 走物品数据兜底
+            itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
-        ]]
         self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
 
         Module:RefreshOnItemLoad(self, itemLink)
@@ -429,44 +447,34 @@ end
 
 IIOItemInfoOverlaySettingPreviewMixin = {}
 
+-- 预览物品: 由版本文件提供 (Mainline/Forever 的 ItemInfoOverlay.lua), 图标与品质都由物品数据决定
+Module.PREVIEW_ITEMS = nil
+
 function IIOItemInfoOverlaySettingPreviewMixin:OnLoad()
-    self.itemButton1:SetItemButtonTexture(6035288)
-    self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay1 = Module:CreateItemInfoOverlay(self.itemButton1)
-    overlay1.alwaysRefresh = true
-    local testItem1 = Item:CreateFromItemID(220202)
-    testItem1:ContinueOnItemLoad(function()
-        overlay1:SetItemFromLink("|cnIQ4:|Hitem:220202::::::::80:102::6:6:6652:10356:10299:1540:10255:11215:1:28:2462::::|h[间谍大师裹网]|h|r")
-    end)
+    local previews = Module.PREVIEW_ITEMS
+    if not previews then
+        return
+    end
+    local buttons = { self.itemButton1, self.itemButton2, self.itemButton3 }
 
-    self.itemButton2:SetItemButtonTexture(4672195)
-    self.itemButton2:SetItemButtonQuality(Enum.ItemQuality.Rare)
-    self.itemButton2:SetItemButtonCount(100)
-    local overlay2 = Module:CreateItemInfoOverlay(self.itemButton2)
-    overlay2.alwaysRefresh = true
-    local testItem2 = Item:CreateFromItemID(222776)
-    testItem2:ContinueOnItemLoad(function()
-        overlay2:SetItemFromLink("|cnIQ3:|Hitem:222776::::::::80:102:::::::::|h[丰盛的贝雷达尔之慷]|h|r")
-    end)
+    for i, button in ipairs(buttons) do
+        local overlay = Module:CreateItemInfoOverlay(button)
+        overlay.alwaysRefresh = true
+        Utils.SetPreviewItemFromLink(overlay, button, previews[i].link, previews[i].id)
 
-    self.itemButton3:SetItemButtonTexture(1322720)
-    self.itemButton3:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay3 = Module:CreateItemInfoOverlay(self.itemButton3)
-    overlay3.alwaysRefresh = true
-    local testItem3 = Item:CreateFromItemID(229783)
-    testItem3:ContinueOnItemLoad(function()
-        overlay3:SetItemFromLink("|cnIQ4:|Hitem:229783::::::::80:102::14:5:11977:12030:1524:10255:1:28:2462:::::|h[至臻角斗士的勋章]|h|r")
-    end)
+        if previews[i].stack then
+            button:SetItemButtonCount(previews[i].stack)
+        end
+    end
 end
 
 --------------------
--- 
+-- 创建浮层
 --------------------
 
 function Module:CreateItemInfoOverlay(frame)
     frame.ItemInfoOverlay = pool:Acquire()
     frame.ItemInfoOverlay:SetParent(frame)
-    -- frame.ItemInfoOverlay = CreateFrame("Frame", nil, frame, "IIOItemInfoOverlayTemplate")
 
     local overlay = frame.ItemInfoOverlay
     overlay.frame = frame
@@ -488,6 +496,11 @@ end
 
 function Module:ReleaseItemInfoOverlay(frame)
     if frame.ItemInfoOverlay and pool:IsActive(frame.ItemInfoOverlay) then
+        if frame.ItemInfoOverlay.alwaysRefresh then
+            -- 常驻浮层(设置界面预览)不回收: 预览按钮绘制品质时会触发 SetItemButtonQuality 钩子走到这里
+            return
+        end
+
         frame.ItemInfoOverlay.frame = nil
         frame.ItemInfoOverlay.type = nil
         frame.ItemInfoOverlay.loadingLink = nil
@@ -515,7 +528,9 @@ end
 function Module:ReleaseOtherOverlays()
     local frames = {}
     for overlay in pool:EnumerateActive() do
-        if not overlay.type and not overlay.alwaysRefresh and overlay.frame then
+        -- 掉落拾取窗口与邮件列表有自己的开关, 不计入"其他"
+        if not overlay.type and not overlay.alwaysRefresh and overlay.frame
+            and not IsButtonInFrame(overlay.frame, LootFrame) and not IsButtonInFrame(overlay.frame, InboxFrame) then
             frames[#frames + 1] = overlay.frame
         end
     end
@@ -721,7 +736,21 @@ hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, s
         return
     end
 
-    if not Module:GetConfig("frames.other") then
+    -- 掉落拾取窗口有自己的开关, 不受"其他"影响
+    local isLoot = IsButtonInFrame(button, _G.LootFrame)
+    if isLoot and not Module:GetConfig("frames.blizzard.loot") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    -- 邮件列表同理, 用 InboxFrame 归属区分 (打开邮件的附件按钮在 OpenMailFrame 下, 不会被算进来)
+    local isMail = IsButtonInFrame(button, _G.InboxFrame)
+    if isMail and not Module:GetConfig("frames.blizzard.mail") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not isMail and not Module:GetConfig("frames.other") then
         if button and button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -749,7 +778,21 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
         return
     end
 
-    if not Module:GetConfig("frames.other") then
+    -- 掉落拾取窗口有自己的开关, 不受"其他"影响
+    local isLoot = IsButtonInFrame(button, _G.LootFrame)
+    if isLoot and not Module:GetConfig("frames.blizzard.loot") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    -- 邮件列表同理
+    local isMail = IsButtonInFrame(button, _G.InboxFrame)
+    if isMail and not Module:GetConfig("frames.blizzard.mail") then
+        Module:ReleaseItemInfoOverlay(button)
+        return
+    end
+
+    if not isLoot and not isMail and not Module:GetConfig("frames.other") then
         if button.ItemInfoOverlay then
             ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
         end
@@ -776,6 +819,29 @@ hooksecurefunc(ItemButtonMixin, "SetItemButtonQuality", function(button, quality
     end
     Module:ReleaseItemInfoOverlay(button)
 end)
+
+-- 清空格子: 背包类插件(如 EllesmereUIBags)把格子清空时只调 SetItemButtonTexture(nil) 与 SetItemButtonCount(0),
+-- 不会走 SetItemButtonQuality, 不跟着释放浮层的话, 移动物品后旧信息会留在原来的格子上
+local function ReleaseOverlayOnEmptySlot(button, texture)
+    -- 个别客户端把 SetItemButtonTexture 定义成只收 texture 的全局函数, 这时拿不到按钮
+    if type(button) ~= "table" then
+        return
+    end
+
+    if texture == nil or texture == "" then
+        if button.ItemInfoOverlay then
+            Module:ReleaseItemInfoOverlay(button)
+        end
+    end
+end
+
+if ItemButtonMixin and ItemButtonMixin.SetItemButtonTexture then
+    hooksecurefunc(ItemButtonMixin, "SetItemButtonTexture", ReleaseOverlayOnEmptySlot)
+end
+
+if type(SetItemButtonTexture) == "function" then
+    hooksecurefunc("SetItemButtonTexture", ReleaseOverlayOnEmptySlot)
+end
 
 -- 背包
 do
@@ -879,23 +945,103 @@ hooksecurefunc("MerchantFrameItem_UpdateQuality", function(button, link, isBound
     end
 end)
 
--- roll点框体
-hooksecurefunc("GroupLootContainer_OpenNewFrame", function(rollID, rollTime)
-    for i = 1, 4 do
-        local frame = _G["GroupLootFrame"..i]
-        if frame and frame.rollID then
-            local overlay = Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame")
+-- 邮件列表: 邮件里的附件被收走后, InboxFrame_Update 只隐藏 IconBorder/IconOverlay,
+-- 不会重设品质, 浮层锚在按钮上不会跟着按钮一起消失, 所以每次刷新后按实际附件重新对齐
+do
+    local function SyncInboxOverlays()
+        local enabled = Module:GetConfig("frames.blizzard.mail")
+        local pageNum = InboxFrame and InboxFrame.pageNum or 1
+        local numItems = GetInboxNumItems and GetInboxNumItems() or 0
+        local perPage = INBOXITEMS_TO_DISPLAY or 7
 
-            local itemLink = GetLootRollItemLink(frame.rollID)
-            local tooltipInfo = C_TooltipInfo.GetLootRollItem(frame.rollID)
+        for i = 1, perPage do
+            local button = _G["MailItem"..i.."Button"]
+            if button then
+                local index = (pageNum - 1) * perPage + i
+                local itemLink
+                if enabled and index <= numItems and button:IsShown() then
+                    -- 第一个附件就是列表图标上显示的那件物品
+                    if GetInboxItemLink then
+                        itemLink = GetInboxItemLink(index, 1)
+                    else
+                        itemLink = select(15, GetInboxHeaderInfo(index))
+                    end
+                end
 
-            if itemLink then
-                local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-                overlay:SetItemData(itemLink, tooltipInfo, itemLevel)
+                if itemLink then
+                    Utils.GetItemInfoOverlay(button):SetItemFromLink(itemLink)
+                else
+                    Module:ReleaseItemInfoOverlay(button)
+                end
             end
         end
     end
-end)
+
+    if InboxFrame_Update then
+        hooksecurefunc("InboxFrame_Update", SyncInboxOverlays)
+    end
+
+    -- 无限服(以及部分新版客户端)的收件箱是 mixin 实现, 走 InboxFrame:Update 而不是全局函数
+    if InboxFrame and InboxFrame.Update then
+        hooksecurefunc(InboxFrame, "Update", SyncInboxOverlays)
+    end
+
+    function Module:RefreshMailOverlays()
+        SyncInboxOverlays()
+    end
+end
+
+-- roll点框体: 掷骰弹窗复用 GroupLootFrame1..4, 开关切换时也要能立刻重画
+local function UpdateGroupLootFrames()
+    local enabled = Module:GetConfig("frames.blizzard.groupLoot")
+
+    for i = 1, 4 do
+        local frame = _G["GroupLootFrame"..i]
+        if frame and frame.rollID then
+            if not enabled then
+                Module:ReleaseItemInfoOverlay(frame.IconFrame)
+            else
+                local itemLink = GetLootRollItemLink(frame.rollID)
+                if itemLink then
+                    local tooltipInfo = C_TooltipInfo.GetLootRollItem(frame.rollID)
+                    local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+                    Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemData(itemLink, tooltipInfo, itemLevel)
+                end
+            end
+        end
+    end
+end
+
+hooksecurefunc("GroupLootContainer_OpenNewFrame", UpdateGroupLootFrames)
+
+function Module:RefreshGroupLootOverlays()
+    UpdateGroupLootFrames()
+end
+
+-- 掉落拾取窗口: 按钮在滚动框里复用, 切换开关时逐个刷新
+function Module:RefreshLootOverlays()
+    local scrollBox = _G.LootFrame and _G.LootFrame.ScrollBox
+    local rows = scrollBox and scrollBox.view and scrollBox.view.frames
+    if type(rows) ~= "table" then
+        return
+    end
+
+    local enabled = Module:GetConfig("frames.blizzard.loot")
+    for _, row in pairs(rows) do
+        local button = row.Item
+        if button then
+            if not enabled then
+                Module:ReleaseItemInfoOverlay(button)
+            else
+                local index = row.GetSlotIndex and row:GetSlotIndex()
+                local itemLink = index and GetLootSlotLink(index)
+                if itemLink then
+                    Utils.GetItemInfoOverlay(button):SetItemFromLink(itemLink)
+                end
+            end
+        end
+    end
+end
 
 function Module:AfterLogin()
     if Baganator then

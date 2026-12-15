@@ -1,32 +1,64 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Module = ItemInfoOverlay:NewModule("tooltip")
-local L = ItemInfoOverlay.Locale
+local Utils = ItemInfoOverlay:GetModule("utils")
 
-local issecretvalue = issecretvalue or function(unit)
-    return false
-end
+-- 正式服会用 secret 值包装单位信息, 读之前统一挡掉
+local issecretvalue = issecretvalue or function() return false end
 
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
+local CONFIG_TALENT = "talentPoints.enable"
 
-local playerItemLevelCache = { }
+-- 装等和天赋都是"长期有效": 有旧值就先把旧值显示上去, 过期只代表值得重新观察, 不清数据
+-- 下面两个有效期只决定"多久之后允许重扫", 与显示无关 (比如实但过时的数字更没用的是 N/A)
+local ITEM_LEVEL_CACHE_TTL = 60
+-- 天赋基本不会变, 用不着跟着装等一分钟一刷
+local TALENT_CACHE_TTL = 1800
+-- 缓存条目上限, 超出后整体清空 (与聊天链接缓存同一种做法, 不做 LRU)
+local CACHE_LIMIT = 300
 
-local itemLevelLine
-local itemLevelTooltip
-local itemLevelGuid
-local isBlzInspecting
-local isIIOInspecting
-local lastInspectTime
-local lastInspectGuid
+-- 鼠标在目标上停留多久才真正发起观察:
+-- 快速扫过一串单位时, 每次悬停都发 NotifyInspect 只会被客户端节流丢掉, 反而一个都拿不到
+local DWELL_DELAY = 0.25
+-- 在途观察请求的等待上限, 超过就当作这次请求已经丢了, 允许发下一个
+local REQUEST_TIMEOUT = 1.2
 
-local function GetTooltipUnitInfo(self)
-    local info = self:GetPrimaryTooltipInfo()
+-- 天赋点数据可能晚于 INSPECT_READY 到达, 隔一会儿补查几次
+local TALENT_RETRY_COUNT = 4
+local TALENT_RETRY_INTERVAL = 0.5
+-- 补查的等待窗口, 过了这个点还没拿到就让显示从 "..." 落到 N/A
+local TALENT_PENDING_WINDOW = TALENT_RETRY_COUNT * TALENT_RETRY_INTERVAL + 0.5
+
+-- 观察结果缓存: guid -> { 时间, 物品等级 } / guid -> { 时间, 主天赋文本 }
+local itemLevelCache = {}
+local itemLevelCacheCount = 0
+local talentCache = {}
+local talentCacheCount = 0
+-- 正在补查天赋的目标: guid -> 截止时间, 只影响 "..." 与 N/A 的判定
+local talentPending = {}
+
+-- 悬停后还没发出观察请求的这段时间也要显示 "..." 而不是 N/A:
+-- 先闪一下 N/A 再跳成 "..." 会很突兀, 只要这个目标还能观察, 等待期就统一按"在等"处理
+-- guid -> 负责它的那次停留序列号 (同一目标可能被多个 tooltip 先后登记)
+local dwellPending = {}
+
+-- 同一时间只允许一个在途观察请求: 客户端只有一个"正在观察的目标"
+local pendingGuid, pendingTime
+
+-- 每次悬停递增, 用来作废"鼠标已经移走"的延迟请求
+local dwellSerial = 0
+
+-- 当前显示着数据的 tooltip (弱键: tooltip 被回收后自动移出)
+local activeTooltips = setmetatable({}, { __mode = "k" })
+
+local function GetTooltipUnitInfo(tooltip)
+    local info = tooltip:GetPrimaryTooltipInfo()
     if info and info.tooltipData and info.tooltipData.type then
         if issecretvalue(info.tooltipData.type) then
             return
         end
 
-        if self:IsTooltipType(Enum.TooltipDataType.Unit) then
+        if tooltip:IsTooltipType(Enum.TooltipDataType.Unit) then
             local guid = info.tooltipData.guid
             if issecretvalue(guid) then
                 return
@@ -42,130 +74,454 @@ local function GetTooltipUnitInfo(self)
     end
 end
 
-local function RefreshItemLevelTooltip()
-    if not itemLevelLine or not itemLevelTooltip then
+-- 不看时效: 过期的旧值继续顶上, 等到新数据回来再覆盖
+local function GetCachedItemLevel(guid)
+    local cached = itemLevelCache[guid]
+    return cached and cached[2]
+end
+
+-- 装等是否还在有效期内, 只用于判断要不要重新观察
+local function IsItemLevelFresh(guid)
+    local cached = itemLevelCache[guid]
+    return cached and cached[1] + ITEM_LEVEL_CACHE_TTL > GetTime()
+end
+
+local function StoreItemLevel(guid, itemLevel)
+    if not itemLevelCache[guid] then
+        itemLevelCacheCount = itemLevelCacheCount + 1
+        if itemLevelCacheCount > CACHE_LIMIT then
+            wipe(itemLevelCache)
+            itemLevelCacheCount = 1
+        end
+    end
+
+    itemLevelCache[guid] = { GetTime(), itemLevel }
+end
+
+-- 天赋不看时效: 旧值比 N/A 有用, 由 TALENT_CACHE_TTL 决定什么时候值得重新观察
+local function GetCachedTalent(guid)
+    local cached = talentCache[guid]
+    return cached and cached[2]
+end
+
+-- 天赋是否还在 TTL 内, 只用于判断要不要重新观察, 与显示无关
+local function IsTalentFresh(guid)
+    local cached = talentCache[guid]
+    return cached and cached[1] + TALENT_CACHE_TTL > GetTime()
+end
+
+local function StoreTalent(guid, text)
+    if not talentCache[guid] then
+        talentCacheCount = talentCacheCount + 1
+        if talentCacheCount > CACHE_LIMIT then
+            wipe(talentCache)
+            talentCacheCount = 1
+        end
+    end
+
+    talentCache[guid] = { GetTime(), text }
+    talentPending[guid] = nil
+end
+
+local function IsTalentPending(guid)
+    local deadline = talentPending[guid]
+    if not deadline then
+        return false
+    end
+    if deadline <= GetTime() then
+        talentPending[guid] = nil
+        return false
+    end
+    return true
+end
+
+-- 天赋从 10 级开始解锁, 更低等级的目标不可能有天赋点, 不必观察
+local MIN_TALENT_LEVEL = 10
+
+local function HasTalentUnlocked(unit)
+    if not unit then
+        return false
+    end
+
+    local level = UnitLevel(unit)
+    if level and level > 0 then
+        return level >= MIN_TALENT_LEVEL
+    end
+
+    -- 读不到等级(-1)时放行, 免得把看得见却读不到等级的目标当成低等级
+    return true
+end
+
+-- 往 tooltip 里加一行"标签: 数值", 返回右侧文字的引用
+-- 行号用加之前后的 NumLines 差值定位: 之后再有别的插件追加行也不会顶偏我们的下标
+local function AddStatLine(tooltip, label, text)
+    local before = tooltip:NumLines()
+    tooltip:AddDoubleLine(label, text, nil, nil, nil, 1, 1, 1)
+
+    local index = tooltip:NumLines()
+    if index <= before then
         return
     end
 
-    local unit, guid = GetTooltipUnitInfo(itemLevelTooltip)
-    if not unit or guid ~= itemLevelGuid then
+    local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
+    if not right and tooltip:GetName() then
+        right = _G[tooltip:GetName().."TextRight"..index]
+    end
+
+    return right
+end
+
+local function SetLineText(line, text)
+    if line and line.SetText then
+        line:SetText(text)
+    end
+end
+
+-- "..." 用逐帧补点表示在等: 三帧都是 3 个字符宽, 不会带得 tooltip 宽度来回抖
+-- (不用 Alpha 呼吸的原因: 单行淡入淡出在密集的 tooltip 里几乎看不出来)
+local PENDING_DOT_FRAMES = { ".  ", ".. ", "..." }
+local PENDING_DOT_INTERVAL = 0.35
+
+local function SetLinePending(line, pending)
+    if not line then
         return
     end
 
-    if playerItemLevelCache[guid] then
-        itemLevelLine:SetText(playerItemLevelCache[guid][2])
-    elseif guid == lastInspectGuid then
-        itemLevelLine:SetText("...")
+    if pending then
+        if not line.iioDotTicker then
+            line.iioDotFrame = 1
+            line:SetText(PENDING_DOT_FRAMES[1])
+            line.iioDotTicker = C_Timer.NewTicker(PENDING_DOT_INTERVAL, function()
+                line.iioDotFrame = line.iioDotFrame % #PENDING_DOT_FRAMES + 1
+                line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
+            end)
+        else
+            -- 已经在转: 把刷新时被覆盖成 "..." 的文本拉回当前帧
+            line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
+        end
+    elseif line.iioDotTicker then
+        line.iioDotTicker:Cancel()
+        line.iioDotTicker = nil
+    end
+end
+
+-- 按缓存/在途状态刷新一个 tooltip 的两行
+-- 没有数据也没有在等的时候显示 N/A, 不让 "..." 无限挂在那里
+local function RefreshTooltip(tooltip)
+    local guid = tooltip.iioGuid
+    if not guid then
+        return
+    end
+
+    local itemLevel = GetCachedItemLevel(guid)
+    -- 停留等待期和请求在途都算"在等", 免得先闪一下 N/A
+    local waiting = pendingGuid == guid or dwellPending[guid] ~= nil
+    if itemLevel then
+        SetLineText(tooltip.iioLevelLine, itemLevel)
+    elseif waiting then
+        SetLineText(tooltip.iioLevelLine, "...")
     else
-        itemLevelLine:SetText("N/A")
+        SetLineText(tooltip.iioLevelLine, "N/A")
+    end
+    SetLinePending(tooltip.iioLevelLine, not itemLevel and waiting)
+
+    if tooltip.iioTalentLine then
+        local talentText = GetCachedTalent(guid)
+        local talentWaiting = waiting or IsTalentPending(guid)
+        if talentText then
+            SetLineText(tooltip.iioTalentLine, talentText)
+        elseif talentWaiting then
+            SetLineText(tooltip.iioTalentLine, "...")
+        else
+            SetLineText(tooltip.iioTalentLine, "N/A")
+        end
+        SetLinePending(tooltip.iioTalentLine, not talentText and talentWaiting)
     end
 end
 
-local function TryNotifyInspect(unit)
-    if not UnitIsUnit("player", unit) and CanInspect(unit) then
-        local guid = UnitGUID(unit)
-        if issecretvalue(guid) then
-            return
-        end
-
-        if lastInspectGuid == guid and lastInspectTime and lastInspectTime + 3 > GetTime() then
-            -- 3秒内已尝试观察的单位不再重复观察
-            return
-        elseif playerItemLevelCache[guid] and playerItemLevelCache[guid][1] + 60 > GetTime() then
-            -- 装等有效时间在1分钟内的 不再尝试更新
-            return
-        end
-
-        if (
-            not isBlzInspecting and
-            (
-                not lastInspectTime or
-                (lastInspectTime and isIIOInspecting) or
-                (lastInspectTime + 3 > GetTime())
-            )
-        ) then
-            ClearInspectPlayer()
-            NotifyInspect(unit)
-            isIIOInspecting = true
+-- 同一目标可能同时挂在多个 tooltip 上 (对比提示等), 一起刷新
+local function RefreshTooltipsForGuid(guid)
+    for tooltip in pairs(activeTooltips) do
+        if tooltip.iioGuid == guid and tooltip:IsShown() then
+            RefreshTooltip(tooltip)
         end
     end
 end
 
-TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(self, data)
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) then
-        local unit, guid = GetTooltipUnitInfo(self)
+-- 补查窗口到期: 只有还是同一次等待时才收尾, 免得把后来发起的新等待一起清掉
+local function ExpireTalentPending(guid, deadline)
+    if talentPending[guid] ~= deadline or talentCache[guid] then
+        return
+    end
+    talentPending[guid] = nil
+    RefreshTooltipsForGuid(guid)
+end
 
-        if unit and UnitIsPlayer(unit) then
-            if not UnitIsUnit("player", unit) then
-                self:AddDoubleLine(STAT_AVERAGE_ITEM_LEVEL..":", "...", nil, nil, nil, 1, 1, 1)
+local function CacheTalentPoints(guid, unit, attempt)
+    if not ItemInfoOverlay.HasTalentPoints or not unit then
+        return
+    end
 
-                itemLevelTooltip = self
-                itemLevelGuid = guid
+    local text = Utils.GetTalentPointText(unit)
+    if text then
+        StoreTalent(guid, text)
+        RefreshTooltipsForGuid(guid)
+        return
+    end
 
-                local line
-                if self.GetRightLine then
-                    line = self:GetRightLine(self:NumLines())
-                end
-                if not line and self:GetName() then
-                    line = _G[self:GetName().."TextRight"..self:NumLines()]
-                end
-                itemLevelLine = line
+    attempt = attempt or 0
+    -- 数据还没到 (或目标已经出了观察范围): 先标成"在等", 让 tooltip 显示跳动的 "..."
+    -- 只有第一次进入等待时算截止时间, 后面的补查不再顺延, 否则 "..." 会一直续期
+    if attempt == 0 then
+        local deadline = GetTime() + TALENT_PENDING_WINDOW
+        talentPending[guid] = deadline
+        RefreshTooltipsForGuid(guid)
 
-                RefreshItemLevelTooltip()
+        C_Timer.After(TALENT_PENDING_WINDOW, function()
+            ExpireTalentPending(guid, deadline)
+        end)
+    end
+
+    if attempt < TALENT_RETRY_COUNT then
+        C_Timer.After(TALENT_RETRY_INTERVAL, function()
+            local freshUnit = UnitTokenFromGUID(guid)
+            if freshUnit then
+                CacheTalentPoints(guid, freshUnit, attempt + 1)
             end
-        end
+        end)
     end
-end)
+end
 
-hooksecurefunc("InspectUnit", function (unit)
-    -- print("InspectUnit:", unit, UnitGUID(unit))
-    isBlzInspecting = true
-    isIIOInspecting = false
-end)
+-- 玩家自己打开了观察面板时不要去抢观察目标, 否则面板会跳到别人身上
+local function CanIssueInspect()
+    return not (InspectFrame and InspectFrame:IsShown())
+end
 
-hooksecurefunc("NotifyInspect", function(unit)
-    -- print("NotifyInspect:", unit, UnitGUID(unit))
-    lastInspectTime = GetTime()
-    lastInspectGuid = UnitGUID(unit)
+-- 天赋行是否显示: 开关打开, 且本版本能读天赋树 (AddOn.HasTalentPoints, 正式服为 false)
+local function ShouldShowTalent()
+    return Module:GetConfig(CONFIG_TALENT) and ItemInfoOverlay.HasTalentPoints
+end
 
-    RefreshItemLevelTooltip()
-end)
+-- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
+local function NeedsInspect(guid)
+    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not IsItemLevelFresh(guid) then
+        return true
+    end
+    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not IsTalentFresh(guid)
+end
 
-hooksecurefunc("ClearInspectPlayer", function()
-    -- print("ClearInspectPlayer")
-    lastInspectTime = nil
-    lastInspectGuid = nil
-    isBlzInspecting = false
+local function RequestInspect(guid)
+    if not guid or not CanIssueInspect() then
+        return
+    end
+
+    if not NeedsInspect(guid) then
+        return
+    end
+
+    local now = GetTime()
+    if pendingGuid then
+        if pendingGuid == guid then
+            return
+        end
+        if now - pendingTime < REQUEST_TIMEOUT then
+            -- 上一个请求还没结果, 等它超时再说, 别把它顶掉
+            return
+        end
+        pendingGuid = nil
+    end
+
+    local unit = UnitTokenFromGUID(guid)
+    if not unit or not UnitIsPlayer(unit) or not CanInspect(unit) then
+        return
+    end
+
+    pendingGuid, pendingTime = guid, now
+    NotifyInspect(unit)
+    RefreshTooltipsForGuid(guid)
+
+    -- 观察失败 (超出距离 / 客户端丢弃) 时没有人会回调, 到点自己把 "..." 降级成 N/A
+    local requestTime = now
+    C_Timer.After(REQUEST_TIMEOUT + 0.1, function()
+        if pendingGuid ~= guid or pendingTime ~= requestTime then
+            return
+        end
+        pendingGuid = nil
+        RefreshTooltipsForGuid(guid)
+    end)
+end
+
+-- 停留确认: 鼠标还停在同一目标上, 才值得发观察请求
+local function ScheduleInspect(tooltip, guid)
+    -- 压根观察不了的目标 (超出距离 / 观察面板占着) 不要假装在等, 直接留 N/A
+    local unit = UnitTokenFromGUID(guid)
+    if not unit or not CanIssueInspect() or not CanInspect(unit) then
+        return
+    end
+
+    dwellSerial = dwellSerial + 1
+    local serial = dwellSerial
+
+    -- 从这一刻起就算"在等": 随后那次 RefreshTooltip 会直接显示 "...", 不必等请求真正发出去
+    dwellPending[guid] = serial
+
+    C_Timer.After(DWELL_DELAY, function()
+        -- 只清自己登记的标记, 别把后来者的覆盖掉
+        if dwellPending[guid] == serial then
+            dwellPending[guid] = nil
+        end
+
+        if serial ~= dwellSerial then
+            -- 期间已经悬停了别的目标, 这一批作废
+            RefreshTooltipsForGuid(guid)
+            return
+        end
+        if not tooltip:IsShown() or tooltip.iioGuid ~= guid then
+            RefreshTooltipsForGuid(guid)
+            return
+        end
+
+        RequestInspect(guid)
+        -- 请求没发出去 (距离/在途/不需要) 时要把 "..." 收掉, 换成缓存值或 N/A
+        RefreshTooltipsForGuid(guid)
+    end)
+end
+
+TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit, function(tooltip, data)
+    -- tooltip 是复用的: 先停掉上一批行的补点动画并清引用, 免得刷新或动画打到别人的行上
+    SetLinePending(tooltip.iioLevelLine, false)
+    SetLinePending(tooltip.iioTalentLine, false)
+    tooltip.iioGuid = nil
+    tooltip.iioLevelLine = nil
+    tooltip.iioTalentLine = nil
+
+    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showTalent = ShouldShowTalent()
+    if not showItemLevel and not showTalent then
+        return
+    end
+
+    local unit, guid = GetTooltipUnitInfo(tooltip)
+    if not guid or not unit or not UnitIsPlayer(unit) or UnitIsUnit("player", unit) then
+        return
+    end
+
+    activeTooltips[tooltip] = true
+    -- tooltip 显示期间动画会一直转, 隐藏时停掉, 重新悬停时 PostCall 会再开
+    if not tooltip.iioHideHooked then
+        tooltip.iioHideHooked = true
+        tooltip:HookScript("OnHide", function(self)
+            SetLinePending(self.iioLevelLine, false)
+            SetLinePending(self.iioTalentLine, false)
+            -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
+            if self.iioGuid and dwellPending[self.iioGuid] then
+                dwellPending[self.iioGuid] = nil
+            end
+        end)
+    end
+
+    tooltip.iioGuid = guid
+    if showItemLevel then
+        tooltip.iioLevelLine = AddStatLine(tooltip, STAT_AVERAGE_ITEM_LEVEL..":", "...")
+    end
+    if showTalent and HasTalentUnlocked(unit) then
+        tooltip.iioTalentLine = AddStatLine(tooltip, (TALENTS or "Talents")..":", "...")
+    end
+
+    -- 先登记"在等"再刷新: 等待期一上来就是 "...", 不会先闪一下 N/A
+    if NeedsInspect(guid) then
+        ScheduleInspect(tooltip, guid)
+    end
+
+    RefreshTooltip(tooltip)
 end)
 
 function Module:INSPECT_READY(guid)
-    lastInspectTime = nil
-    lastInspectGuid = nil
+    -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存
+    if pendingGuid == guid then
+        pendingGuid = nil
+    end
 
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) then
-        local unit = UnitTokenFromGUID(guid)
-        -- print("INSPECT_READY:", guid, unit)
-        if unit then
-            -- print(C_PaperDollInfo.GetInspectItemLevel(unit))
-            local itemLevel = C_PaperDollInfo.GetInspectItemLevel(unit)
-            playerItemLevelCache[guid] = { GetTime(), itemLevel }
+    -- 两个开关都关时不处理, 但也不清缓存: 重新打开后旧值还能先用上
+    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showTalent = ShouldShowTalent()
+    if not showItemLevel and not showTalent then
+        return
+    end
 
-            RefreshItemLevelTooltip()
-        end
+    local unit = UnitTokenFromGUID(guid)
+    if not unit then
+        return
+    end
 
-        if isIIOInspecting then
-            isIIOInspecting = false
-            ClearInspectPlayer()
-        end
+    -- 目标已经离开观察范围时这个调用会失败, 保证不把错误抛进事件循环
+    local ok, itemLevel = pcall(C_PaperDollInfo.GetInspectItemLevel, unit)
+    if ok and itemLevel and itemLevel > 0 then
+        StoreItemLevel(guid, itemLevel)
+        RefreshTooltipsForGuid(guid)
+    end
 
-        TryNotifyInspect("mouseover")
+    if showTalent and HasTalentUnlocked(unit) then
+        CacheTalentPoints(guid, unit)
     end
 end
 Module:RegisterEvent("INSPECT_READY")
 
-function Module:UPDATE_MOUSEOVER_UNIT()
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) then
-        TryNotifyInspect("mouseover")
+-- 换地图后队伍外的玩家基本不会再被悬停到, 直接清掉, 免得缓存被战场/随机本的人填满
+local function PruneCachesOutsideGroup()
+    local inGroup = {}
+    local units = { "player" }
+    if IsInRaid() then
+        for i = 1, GetNumGroupMembers() do
+            units[#units + 1] = "raid"..i
+        end
+    elseif IsInGroup() then
+        for i = 1, GetNumSubgroupMembers() do
+            units[#units + 1] = "party"..i
+        end
+    end
+
+    for _, unit in ipairs(units) do
+        local guid = UnitGUID(unit)
+        if guid and not issecretvalue(guid) then
+            inGroup[guid] = true
+        end
+    end
+
+    local count = 0
+    for guid in pairs(itemLevelCache) do
+        if inGroup[guid] then
+            count = count + 1
+        else
+            itemLevelCache[guid] = nil
+        end
+    end
+    itemLevelCacheCount = count
+
+    count = 0
+    for guid in pairs(talentCache) do
+        if inGroup[guid] then
+            count = count + 1
+        else
+            talentCache[guid] = nil
+        end
+    end
+    talentCacheCount = count
+
+    -- 队伍已经换了, 还挂着的 "..." 没有意义
+    for guid in pairs(talentPending) do
+        if not inGroup[guid] then
+            talentPending[guid] = nil
+        end
     end
 end
-Module:RegisterEvent("UPDATE_MOUSEOVER_UNIT")
+
+function Module:ZONE_CHANGED()
+    PruneCachesOutsideGroup()
+end
+Module:RegisterEvent("ZONE_CHANGED")
+
+function Module:ZONE_CHANGED_NEW_AREA()
+    PruneCachesOutsideGroup()
+end
+Module:RegisterEvent("ZONE_CHANGED_NEW_AREA")

@@ -51,9 +51,26 @@ local EQUIPMENT_SLOTS = {
     [15] = {id = 15, side = "LEFT", name = "Back"},
     [16] = {id = 16, side = "RIGHT", name = "MainHand", offsetY = -8},
     [17] = {id = 17, side = "LEFT", name = "SecondaryHand", offsetY = -8},
-    --    [18] = {id = 18, side = "LEFT", name = "Ranged", canEnchant = false},
     [19] = {id = 19, side = "LEFT", name = "Tabard"}
 }
+
+-- 版本差异由 Mainline/CharacterFrameOverlay.lua 与 Forever/CharacterFrameOverlay.lua 覆盖:
+-- 槽位表可以直接增改条目, 其余能力用下面的开关.
+Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
+
+-- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
+-- 有这一栏时主手留在右侧, 远程接过副手原本的左侧位置, 副手改到图标下方居中
+Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
+if Module.HAS_RANGED_SLOT then
+    EQUIPMENT_SLOTS[18] = {id = 18, side = "LEFT", name = "Ranged", offsetY = -8}
+    EQUIPMENT_SLOTS[17].below = true
+end
+
+-- PvP 物品等级 (只有正式服有)
+Module.HAS_PVP_ITEM_LEVEL = false
+
+-- 设置面板预览用的物品, 由版本文件填写 { id = ..., link = ... }
+Module.PREVIEW_ITEMS = nil
 
 local POINTS = {
     "TOPLEFT",
@@ -89,13 +106,14 @@ IIOCharacterFrameItemInfoOverlayMixin = {}
 function IIOCharacterFrameItemInfoOverlayMixin:SetSide(isLeft)
     self.side = isLeft and "LEFT" or "RIGHT"
 
-    -- 附魔星级
+    -- 附魔星级: 堆叠在图标下方时统一贴在附魔文本右侧
+    local qualityLeft = isLeft and not self.below
     self.EnchantQuality:ClearAllPoints()
     self.EnchantQuality:SetPoint(
-        isLeft and "LEFT" or "RIGHT",
+        qualityLeft and "LEFT" or "RIGHT",
         self.Enchant,
-        isLeft and "RIGHT" or "LEFT",
-        isLeft and -4 or 4,
+        qualityLeft and "RIGHT" or "LEFT",
+        qualityLeft and -4 or 4,
         0
     )
 
@@ -122,7 +140,20 @@ end
 function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
     -- 物品等级字体
     self.ItemLevel:SetFont(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+    if self.below then
+        -- 内容显示在图标下方时, 装等锁定为"锚定到物品图标", 未指定锚点则用 TOP
+        local point = POINTS[Module:GetConfig(CONFIG_ITEM_LEVEL_POINT)] or "TOP"
+        self.ItemLevel:SetJustifyH("CENTER")
+        self.ItemLevel:SetWidth(0)
+        self.ItemLevel:ClearAllPoints()
+        self.ItemLevel:SetPoint(
+            point,
+            self,
+            point,
+            Module:GetConfig("itemLevel.offsetX"),
+            Module:GetConfig("itemLevel.offsetY")
+        )
+    elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
         -- 默认位置
         self.ItemLevel:SetJustifyH(self.side == "LEFT" and "LEFT" or "RIGHT")
         self.ItemLevel:SetWidth(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) * 3)
@@ -147,138 +178,253 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateAppearance()
         )
     end
 
-    -- PvP物品等级
-    self.PvPItemLevel:SetFont(Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
-    if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 自定义锚点
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
-            self,
-            POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            Module:GetConfig("pvpItemLevel.offsetY")
-        )
-    elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 有物品等级且显示在图标上
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][1],
-            self.ItemLevel,
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][2],
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][3] + Module:GetConfig("pvpItemLevel.offsetY")
-        )
-    else
-        -- 默认锚点
-        self.PvPItemLevel:ClearAllPoints()
-        self.PvPItemLevel:SetPoint(
-            "TOP",
-            self,
-            "TOP",
-            (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
-            Module:GetConfig("pvpItemLevel.offsetY")
-        )
+    -- PvP物品等级 (仅正式服有)
+    if Module.HAS_PVP_ITEM_LEVEL then
+        self.PvPItemLevel:SetFont(Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
+        if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 自定义锚点
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
+                self,
+                POINTS[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)],
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        elseif Module:GetConfig(CONFIG_ITEM_LEVEL) and Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 有物品等级且显示在图标上
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][1],
+                self.ItemLevel,
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][2],
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL[Module:GetConfig(CONFIG_PVP_ITEM_LEVEL_POINT)][3] + Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        else
+            -- 默认锚点
+            self.PvPItemLevel:ClearAllPoints()
+            self.PvPItemLevel:SetPoint(
+                "TOP",
+                self,
+                "TOP",
+                (self.side == "LEFT" and 1 or -1) * (Module:GetConfig("pvpItemLevel.offsetX")),
+                Module:GetConfig("pvpItemLevel.offsetY")
+            )
+        end
     end
 
     -- 附魔
     self.Enchant:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
     self.Enchant:ClearAllPoints()
-    self.Enchant:SetPoint(
-        self.side == "LEFT" and "LEFT" or "RIGHT",
-        self,
-        self.side == "LEFT" and "RIGHT" or "LEFT",
-        (self.side == "LEFT" and 1 or -1) * (8 + Module:GetConfig("enchant.offsetX")),
-        0
-    )
+    if self.below then
+        -- 附魔等内容仍然显示在图标下方
+        self.Enchant:SetPoint("TOP", self, "BOTTOM", 0, -2)
+    else
+        self.Enchant:SetPoint(
+            self.side == "LEFT" and "LEFT" or "RIGHT",
+            self,
+            self.side == "LEFT" and "RIGHT" or "LEFT",
+            (self.side == "LEFT" and 1 or -1) * (8 + Module:GetConfig("enchant.offsetX")),
+            0
+        )
+    end
     self.EnchantQuality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_ENCHANT_FONT_SIZE), "OUTLINE")
 
-    -- 宝石
-    self.GemSocket1:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket1.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    self.GemSocket2:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket2.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    self.GemSocket3:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
-    self.GemSocket3.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
-        -- 显示物品等级且不在图标上 (插槽移动给装等让位置)
-        self.GemSocket1:ClearAllPoints()
-        self.GemSocket1:SetPoint(
-            self.side == "LEFT" and "LEFT" or "RIGHT",
-            self.ItemLevel,
-            self.side == "LEFT" and "RIGHT" or "LEFT",
-            (self.side == "LEFT" and 1 or -1) * (-2 + Module:GetConfig("socket.offsetX")),
-            0
-        )
-    else
-        -- 默认位置
-        self.GemSocket1:ClearAllPoints()
-        self.GemSocket1:SetPoint(
-            (self.side == "LEFT" and "LEFT") or "RIGHT",
-            self,
-            (self.side == "LEFT" and "RIGHT") or "LEFT",
-            (self.side == "LEFT" and 1 or -1) * (9 + Module:GetConfig("socket.offsetX")),
-            0
-        )
+    -- 宝石 (无限没有插槽)
+    if ItemInfoOverlay.HasItemSockets then
+        self.GemSocket1:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket1.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        self.GemSocket2:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket2.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        self.GemSocket3:SetSize(Module:GetConfig(CONFIG_SOCKET_ICON_SIZE), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE))
+        self.GemSocket3.Quality:SetFont(Module:GetConfig(CONFIG_ENCHANT_FONT), Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) - 2, "OUTLINE")
+        if Module:GetConfig(CONFIG_ITEM_LEVEL) and not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) then
+            -- 显示物品等级且不在图标上 (插槽移动给装等让位置)
+            self.GemSocket1:ClearAllPoints()
+            self.GemSocket1:SetPoint(
+                self.side == "LEFT" and "LEFT" or "RIGHT",
+                self.ItemLevel,
+                self.side == "LEFT" and "RIGHT" or "LEFT",
+                (self.side == "LEFT" and 1 or -1) * (-2 + Module:GetConfig("socket.offsetX")),
+                0
+            )
+        else
+            -- 默认位置
+            self.GemSocket1:ClearAllPoints()
+            self.GemSocket1:SetPoint(
+                (self.side == "LEFT" and "LEFT") or "RIGHT",
+                self,
+                (self.side == "LEFT" and "RIGHT") or "LEFT",
+                (self.side == "LEFT" and 1 or -1) * (9 + Module:GetConfig("socket.offsetX")),
+                0
+            )
+        end
     end
 
     -- 耐久度
     self.Durability:SetFont(Module:GetConfig(CONFIG_DURABILITY_FONT), Module:GetConfig(CONFIG_DURABILITY_FONT_SIZE), "OUTLINE")
     self.Durability:ClearAllPoints()
-    self.Durability:SetPoint(
-        POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
-        self,
-        POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
-        (self.side == "LEFT" and 1 or -1) * Module:GetConfig("durability.offsetX"),
-        Module:GetConfig("durability.offsetY")
-    )
+    if self.below then
+        -- 位置在 UpdateLines 里按"附魔是否存在"决定, 这里只定对齐方式
+        self.Durability:SetJustifyH("CENTER")
+    else
+        self.Durability:SetPoint(
+            POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
+            self,
+            POINTS[Module:GetConfig(CONFIG_DURABILITY_POINT)],
+            (self.side == "LEFT" and 1 or -1) * Module:GetConfig("durability.offsetX"),
+            Module:GetConfig("durability.offsetY")
+        )
+    end
     self.Durability:SetShown(Module:GetConfig(CONFIG_DURABILITY))
 
     self:Refresh()
 end
 
-function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
-    local line1, line2
-    if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) or self.GemSocket1:IsShown() then
-        line1 = true
+-- 第一行显示的内容: 物品等级或宝石插槽 (无限没有插槽, 两者都可能为空)
+local function GetFirstLineRegion(self)
+    if not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown() then
+        return self.ItemLevel
     end
+    if ItemInfoOverlay.HasItemSockets and self.GemSocket1:IsShown() then
+        return self.GemSocket1
+    end
+end
 
-    if self.Enchant:IsShown() then
-        line2 = true
+function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
+    local firstLine = GetFirstLineRegion(self)
+    local hasEnchant = self.Enchant:IsShown()
+
+    if self.below then
+        -- 装等锁在图标上, 图标下方只剩附魔(和耐久度), 竖向堆叠, 不参与左右移动
+        if hasEnchant then
+            self.Enchant:ClearAllPoints()
+            self.Enchant:SetPoint("TOP", self, "BOTTOM", 0, -2)
+        end
+
+        if self.Durability:IsShown() then
+            self.Durability:ClearAllPoints()
+            if hasEnchant then
+                self.Durability:SetPoint("TOP", self.Enchant, "BOTTOM", 0, -1)
+            else
+                self.Durability:SetPoint("TOP", self, "BOTTOM", 0, -2)
+            end
+        end
+        return
     end
 
     local point, relativeTo, relativePoint, offsetX, offsetY
 
-    if line1 and line2 then
+    if firstLine then
+        point, relativeTo, relativePoint, offsetX, offsetY = firstLine:GetPointByName(self.side)
 
-        if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) then
-            -- 物品等级
-            point, relativeTo, relativePoint, offsetX, offsetY = self.ItemLevel:GetPointByName(self.side)
-            self.ItemLevel:SetPoint(point, relativeTo, relativePoint, offsetX, (Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2) + 1 + (self.offsetY or 0))
+        local halfHeight
+        if firstLine == self.ItemLevel then
+            halfHeight = Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2
         else
-            -- 宝石插槽
-            point, relativeTo, relativePoint, offsetX, offsetY = self.GemSocket1:GetPointByName(self.side)
-            self.GemSocket1:SetPoint(point, relativeTo, relativePoint, offsetX, (Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) / 2) + (self.offsetY or 0))
+            halfHeight = Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) / 2
         end
 
-        -- 附魔文字
-        point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
+        if hasEnchant then
+            -- 两行: 第一行上移, 附魔挪到下方
+            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, halfHeight + 1 + (self.offsetY or 0))
+        else
+            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
+        end
+    end
+
+    point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
+    if firstLine and hasEnchant then
         self.Enchant:SetPoint(point, relativeTo, relativePoint, offsetX, - (Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2) - 1 + (self.offsetY or 0))
     else
-        if (not Module:GetConfig(CONFIG_ITEM_LEVEL_ANCHOR_TO_ICON) and self.ItemLevel:IsShown()) then
-            -- 物品等级
-            point, relativeTo, relativePoint, offsetX, offsetY = self.ItemLevel:GetPointByName(self.side)
-            self.ItemLevel:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
-        else
-            -- 宝石插槽
-            point, relativeTo, relativePoint, offsetX, offsetY = self.GemSocket1:GetPointByName(self.side)
-            self.GemSocket1:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
-        end
-
-        -- 附魔文字
-        point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
         self.Enchant:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
     end
+end
+
+-- 插槽图标的悬停提示: 三种状态(已插宝石 / 空插槽 / 可打孔)共用一个 OnEnter,
+-- 状态由 SetItemData 写进图标字段, 脚本本身只在创建时挂一次,
+-- 避免每次刷新(每个物品 3 个孔位)都新建一对闭包
+local function SocketIconOnEnter(self)
+    if self.socketMaxSockets then
+        GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
+        GameTooltip:SetText(L["characterFrame.socket.displayMaxSockets.message"])
+
+        if self.addSocketItemLink then
+            IIOTooltip:SetOwner(GameTooltip, "ANCHOR_NONE")
+            IIOTooltip:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
+            IIOTooltip:SetHyperlink(self.addSocketItemLink)
+
+            if self.addSocketItemSource then
+                IIOTooltip:AddLine(" ")
+                IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..self.addSocketItemSource])
+            end
+
+            IIOTooltip:Show()
+        end
+        GameTooltip:Show()
+    elseif self.gemLink then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetHyperlink(self.gemLink)
+        GameTooltip:Show()
+    elseif self.socketText then
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.socketText)
+        GameTooltip:Show()
+    end
+end
+
+local function SocketIconOnLeave()
+    GameTooltip:Hide()
+    if GameTooltip.shoppingTooltips and GameTooltip.shoppingTooltips[1] then
+        GameTooltip.shoppingTooltips[1]:Hide()
+    end
+    IIOTooltip:Hide()
+end
+
+-- 创建浮层时挂一次; 之后刷新只改字段, 不再重建闭包
+local function SetSocketIconScripts(socketIcon)
+    socketIcon:SetScript("OnEnter", SocketIconOnEnter)
+    socketIcon:SetScript("OnLeave", SocketIconOnLeave)
+end
+
+-- 把宝石图标落到孔位上 (宝石数据已就绪时调用)
+-- 拿不到宝石数据时 (如无限) 按空插槽样式处理
+local function ApplyGemIcon(socketIcon, itemLink, socketIndex, gemID)
+    local _, gemLink = C_Item.GetItemGem(itemLink, socketIndex)
+    local gemIcon = gemLink and select(10, C_Item.GetItemInfo(gemLink))
+
+    if not gemIcon then
+        -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
+        socketIcon.gemLink = nil
+        socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
+        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+        socketIcon:SetAlpha(1)
+        socketIcon:Show()
+        socketIcon.Quality:Hide()
+        return
+    end
+
+    local professionQuality
+    if C_TradeSkillUI and C_TradeSkillUI.GetItemReagentQualityInfo then
+        professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
+    end
+
+    socketIcon:SetNormalTexture(gemIcon)
+    socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+    socketIcon:SetAlpha(1)
+
+    -- 悬停提示由 SocketIconOnEnter 统一处理, 这里只更新状态
+    socketIcon.gemLink = gemLink
+
+    if professionQuality then
+        socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
+        socketIcon.Quality:Show()
+    else
+        socketIcon.Quality:Hide()
+    end
+
+    socketIcon:Show()
 end
 
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
@@ -325,14 +471,14 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         end
     end
 
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and itemLevel > 1 then
+    if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
         self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
         self.ItemLevel:Show()
     else
         self.ItemLevel:Hide()
     end
 
-    if Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
+    if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
         if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
             if pvpItemLevel then
                 self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText(pvpItemLevel, itemLink, true))
@@ -378,58 +524,44 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.Enchant:Hide()
     end
 
-    if Module:GetConfig(CONFIG_SOCKET) then
+    if ItemInfoOverlay.HasItemSockets and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
         local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
 
+        -- 固定扫 3 个: 物品链接里只有 gemID1~gemID3 有效 (gemID4 客户端不使用),
+        -- 一件装备最多 3 个孔, 界面上的 GemSocket1~3 也是固定三个
+        local gemIDs = Utils.GetItemGemIDs(itemLink)
         for i = 1, 3 do
             if self["GemSocket"..i] then
                 local socketIcon = self["GemSocket"..i]
-                local gemID = C_Item.GetItemGemID(itemLink, i)
+                local gemID = gemIDs[i]
+
+                -- 每次刷新先清掉上一个物品留下的悬停数据, 下面的分支只填自己需要的那项
+                socketIcon.gemLink, socketIcon.socketText, socketIcon.addSocketItemLink, socketIcon.socketMaxSockets = nil, nil, nil, nil
 
                 if gemID then
-                    -- 等待缓存宝石图标的处理方式来自 [Interface\\AddOns\\Blizzard_UIPanels_Game\\Mainline\\PaperDollFrame.lua]:2799
-                    local gemItem = Item:CreateFromItemID(gemID)
-
-                    -- 未载入: 贴个棱彩插槽上去
-                    if not gemItem:IsItemDataCached() then
+                    if C_Item.IsItemDataCachedByID(gemID) then
+                        -- 宝石数据已就绪: 直接落图标, 不必为每个孔位创建 Item 与加载回调
+                        ApplyGemIcon(socketIcon, itemLink, i, gemID)
+                    else
+                        -- 未载入: 贴个棱彩插槽上去
                         socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
                         socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                         socketIcon:SetAlpha(1)
+
+                        -- 等待到宝石物品载入
+                        local gemItem = Item:CreateFromItemID(gemID)
+                        gemItem:ContinueOnItemLoad(function()
+                            -- 浮层已切换到其他物品时, 丢弃过期的加载回调
+                            if self.currentItemLink ~= itemLink then
+                                return
+                            end
+                            if not C_Item.IsItemDataCachedByID(gemID) then
+                                return
+                            end
+
+                            ApplyGemIcon(socketIcon, itemLink, i, gemID)
+                        end)
                     end
-                    -- 等待到宝石物品载入
-                    gemItem:ContinueOnItemLoad(function()
-                        -- 浮层已切换到其他物品时, 丢弃过期的加载回调
-                        if self.currentItemLink ~= itemLink then
-                            return
-                        end
-
-                        local _, gemLink = C_Item.GetItemGem(itemLink, i)
-                        local _, _, _, _, _, _, _, _, _, gemIcon = C_Item.GetItemInfo(gemLink)
-                        local professionQuality = C_TradeSkillUI.GetItemReagentQualityInfo(gemID)
-
-                        socketIcon:SetNormalTexture(gemIcon)
-                        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-                        socketIcon:SetAlpha(1)
-
-                        socketIcon:SetScript("OnEnter", function(self)
-                            GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-                            GameTooltip:SetHyperlink(gemLink)
-                            GameTooltip:Show()
-                        end)
-
-                        socketIcon:SetScript("OnLeave", function()
-                            GameTooltip:Hide()
-                        end)
-
-                        if professionQuality then
-                            socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
-                            socketIcon.Quality:Show()
-                        else
-                            socketIcon.Quality:Hide()
-                        end
-
-                        socketIcon:Show()
-                    end)
                 else
                     -- 没有宝石
                     if i <= itemGemSocketCount then
@@ -438,15 +570,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                             socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
                             socketIcon:SetAlpha(1)
 
-                            socketIcon:SetScript("OnEnter", function(self)
-                                GameTooltip:SetOwner(socketIcon, "ANCHOR_RIGHT")
-                                GameTooltip:SetText(itemGemSocketsText[i])
-                                GameTooltip:Show()
-                            end)
-
-                            socketIcon:SetScript("OnLeave", function()
-                                GameTooltip:Hide()
-                            end)
+                            -- 空插槽: 悬停显示插槽类型名称
+                            socketIcon.socketText = itemGemSocketsText[i]
 
                             socketIcon:Show()
                             socketIcon.Quality:Hide()
@@ -456,12 +581,17 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         end
                     elseif Module:GetConfig(CONFIG_SOCKET_DISPLAY_MAX_SOCKETS) and i <= maxSocketsNum then
                         if addSocketItemInfo then
-                            local addSocketItem = Item:CreateFromItemID(addSocketItemInfo[1])
+                            local addSocketItemID = addSocketItemInfo[1]
                             socketIcon.addSocketItemSource = addSocketItemInfo[2]
-                            socketIcon.addSocketItemLink = C_Item.GetItemInfo(addSocketItemInfo[1]) or "[...]"
-                            addSocketItem:ContinueOnItemLoad(function()
-                                socketIcon.addSocketItemLink = select(2, C_Item.GetItemInfo(addSocketItemInfo[1]))
-                            end)
+                            socketIcon.addSocketItemLink = C_Item.GetItemInfo(addSocketItemID) or "[...]"
+
+                            -- 加孔物品数据未载入时等它到达再补链接, 已载入则不必创建 Item
+                            if not C_Item.IsItemDataCachedByID(addSocketItemID) then
+                                local addSocketItem = Item:CreateFromItemID(addSocketItemID)
+                                addSocketItem:ContinueOnItemLoad(function()
+                                    socketIcon.addSocketItemLink = select(2, C_Item.GetItemInfo(addSocketItemID))
+                                end)
+                            end
                         else
                             socketIcon.addSocketItemLink = nil
                         end
@@ -470,35 +600,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                         socketIcon:GetNormalTexture():SetVertexColor(1,0, 0)
                         socketIcon:SetAlpha(0.75)
 
-                        socketIcon:SetScript("OnEnter", function(self)
-                            GameTooltip:SetOwner(self, "ANCHOR_BOTTOMRIGHT")
-                            GameTooltip:SetText(L["characterFrame.socket.displayMaxSockets.message"])
-
-                            if self.addSocketItemLink then
-                                IIOTooltip:SetOwner(GameTooltip, "ANCHOR_NONE")
-                                IIOTooltip:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
-                                IIOTooltip:SetHyperlink(self.addSocketItemLink)
-
-                                if self.addSocketItemSource then
-                                    IIOTooltip:AddLine(" ")
-                                    IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..self.addSocketItemSource])
-                                end
-
-
-                                IIOTooltip:Show()
-                                --GameTooltip.shoppingTooltips[1]:SetOwner(GameTooltip, "ANCHOR_NONE")
-                                --GameTooltip.shoppingTooltips[1]:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
-                                --GameTooltip.shoppingTooltips[1]:SetHyperlink(self.addSocketItemLink)
-                                --GameTooltip.shoppingTooltips[1]:Show()
-                            end
-                            GameTooltip:Show()
-                        end)
-
-                        socketIcon:SetScript("OnLeave", function()
-                            GameTooltip:Hide()
-                            GameTooltip.shoppingTooltips[1]:Hide()
-                            IIOTooltip:Hide()
-                        end)
+                        -- 可打孔(红色棱彩): 悬停显示说明与加孔物品的提示
+                        socketIcon.socketMaxSockets = true
 
                         socketIcon:Show()
                         socketIcon.Quality:Hide()
@@ -641,31 +744,32 @@ end
 
 IIOCharacterFrameItemInfoOverlaySettingPreviewMixin = {}
 
+-- 预览物品: 由版本文件提供 (正式服的示例装备 / 无限的经典装备), 图标与品质都由物品数据决定
 function IIOCharacterFrameItemInfoOverlaySettingPreviewMixin:OnLoad()
-    self.itemButton1:SetItemButtonTexture(6035288)
-    self.itemButton1:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay = Module:CreateItemInfoOverlay(self.itemButton1, 1)
-    overlay.Durability:SetText("|cff00ff00100%|r")
-    local testItem1 = Item:CreateFromItemID(220202)
-    testItem1:ContinueOnItemLoad(function()
-        overlay:SetItemFromLink("|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r")
-    end)
+    local preview = Module.PREVIEW_ITEMS
+    if not preview then
+        return
+    end
 
-    self.itemButton2:SetItemButtonTexture(6035288)
-    self.itemButton2:SetItemButtonQuality(Enum.ItemQuality.Epic)
-    local overlay = Module:CreateItemInfoOverlay(self.itemButton2, 6)
-    overlay.Durability:SetText("|cff00ff00100%|r")
-    local testItem2 = Item:CreateFromItemID(220202)
-    testItem2:ContinueOnItemLoad(function()
-        overlay:SetItemFromLink("|cffa335ee|Hitem:220202:7346:213746:213482:::::80:102::6:7:12030:6652:10356:10299:1540:10255:11215:1:28:2462:::|h[间谍大师裹网]|h|r")
-    end)
+    local buttons = { self.itemButton1, self.itemButton2 }
+    local slots = { 1, 6 }
+
+    for i, button in ipairs(buttons) do
+        local overlay = Module:CreateItemInfoOverlay(button, slots[i])
+        overlay.Durability:SetText("|cff00ff00100%|r")
+        Utils.SetPreviewItemFromLink(overlay, button, preview.link, preview.id)
+    end
 end
 
 --------------------
--- 
+-- 创建浮层
 --------------------
 
 function Module:CreateItemInfoOverlay(frame, slot)
+    if not frame then
+        return nil
+    end
+
     frame.ItemInfoOverlay = CreateFrame("Frame", nil, frame, "IIOCharacterFrameItemInfoOverlayTemplate")
 
     local overlay = frame.ItemInfoOverlay
@@ -676,10 +780,24 @@ function Module:CreateItemInfoOverlay(frame, slot)
         overlay.slot = slot
         overlay.side = EQUIPMENT_SLOTS[slot].side
         overlay.offsetY = EQUIPMENT_SLOTS[slot].offsetY
+        overlay.below = EQUIPMENT_SLOTS[slot].below
         overlay:SetAllPoints(frame)
+        if overlay.below then
+            -- 图标下方的内容会伸到面板边框范围内, 面板边缘的装饰层级比栏位按钮高,
+            -- 这里抬高一层, 避免文字被边框压住 (若某些客户端仍被遮, 调大这个偏移)
+            overlay:SetFrameLevel(frame:GetFrameLevel() + 6)
+        end
 
         overlay:SetSide(EQUIPMENT_SLOTS[slot].side == "LEFT")
         overlay:UpdateAppearance()
+
+        -- 插槽图标的悬停脚本只挂一次, 之后刷新只改 gemLink / socketText / addSocketItemLink
+        for i = 1, 3 do
+            local socketIcon = overlay["GemSocket"..i]
+            if socketIcon then
+                SetSocketIconScripts(socketIcon)
+            end
+        end
     end
 
     return overlay
@@ -712,13 +830,17 @@ end
 
 local function GetItemInfoOverlayFromSlotID(slotID, isInspect)
     if slotID and EQUIPMENT_SLOTS[slotID] then
+        local button
         if isInspect then
             if InspectFrame then
-                return _G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX].ItemInfoOverlay
+                button = _G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX]
             end
         else
-            return _G[CHARACTER_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX].ItemInfoOverlay
+            button = _G[CHARACTER_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX]
         end
+
+        -- 部分客户端缺少某些栏位按钮(例如无限的观察界面没有远程栏)
+        return button and button.ItemInfoOverlay
     end
 end
 
@@ -732,20 +854,29 @@ end
 function Module:UpdateAllInspectSlot ()
     if InspectFrame and InspectFrame.unit then
         for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-            GetItemInfoOverlayFromSlotID(slotID, true):SetItemFromUnitInventory(InspectFrame.unit, slotID)
+            local overlay = GetItemInfoOverlayFromSlotID(slotID, true)
+            if overlay then
+                overlay:SetItemFromUnitInventory(InspectFrame.unit, slotID)
+            end
         end
     end
 end
 
 function Module:UpdateAllCharacterSlot()
     for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-        GetItemInfoOverlayFromSlotID(slotID):SetItemFromLocation(ItemLocation:CreateFromEquipmentSlot(slotID))
+        local overlay = GetItemInfoOverlayFromSlotID(slotID)
+        if overlay then
+            overlay:SetItemFromLocation(ItemLocation:CreateFromEquipmentSlot(slotID))
+        end
     end
 end
 
 function Module:UpdateAllCharacterSlotDurability()
     for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-        GetItemInfoOverlayFromSlotID(slotID):UpdateDurability()
+        local overlay = GetItemInfoOverlayFromSlotID(slotID)
+        if overlay then
+            overlay:UpdateDurability()
+        end
     end
 end
 
@@ -786,8 +917,10 @@ function Module:ADDON_LOADED(AddOnName)
         -- 观察界面载入
         for slotID, _ in pairs(EQUIPMENT_SLOTS) do
             local overlay = Module:CreateItemInfoOverlay(_G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX], slotID)
-            function overlay:GetUnit()
-                return InspectFrame.unit
+            if overlay then
+                function overlay:GetUnit()
+                    return InspectFrame.unit
+                end
             end
         end
 
