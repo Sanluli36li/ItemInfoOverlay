@@ -518,7 +518,10 @@ function Module:INSPECT_READY(guid)
 
     local function SampleItemLevel()
         attempts = attempts + 1
-        if UnitGUID(unit) ~= guid then
+        -- 正式服会用 secret 值包装 UnitGUID 的返回值, 直接和 guid 比较会报错;
+        -- 拿到 secret 值时无法确认目标是否换人, 只能继续取样等本轮结束
+        local currentGuid = UnitGUID(unit)
+        if not issecretvalue(currentGuid) and currentGuid ~= guid then
             FinishSampling()
             return
         end
