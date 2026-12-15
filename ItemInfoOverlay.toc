@@ -1,4 +1,4 @@
-## Interface: 120107, 120105, 120100, 120005, 120001, 120000
+## Interface: 120107, 120105, 120100, 120005, 120001, 120000, 16001, 50504, 20506, 11509
 ## Title: ItemInfoOverlay
 ## Notes: Sanluli36li's Item Info Overlay
 ## Notes-zhCN: 轻量化物品信息、角色面板增强插件
@@ -26,18 +26,15 @@ Libs\libs.xml
 Core.lua
 Compat\Compat.lua
 Shared\Utils.lua
-Flavors\Standard\Utils.lua
 
 Locales\locales.xml
 Shared\Settings.xml
 
 Shared\ItemInfoOverlay.xml
-Flavors\Standard\ItemInfoOverlay.lua
 Shared\CharacterFrameOverlay.xml
-Flavors\Standard\CharacterFrameOverlay.lua
 Shared\EquipmentSummary.xml
-Flavors\Standard\EquipmentSummary.lua
 
 Shared\ChatLink.lua
 Shared\Tooltip.lua
-Flavors\Standard\WeeklyRewards.lua
+
+Flavors\[Game]\Flavor.xml

@@ -66,7 +66,7 @@ Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
 Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
 
--- 无限独有的行为, 由 Flavors/Forever/EquipmentSummary.lua 打开
+-- 无限独有的行为, 由 Flavors/Camelot/EquipmentSummary.lua 打开
 Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, 需要完整显示
 Module.ANCHOR_TO_SIDE_TABS = false         -- 面板右侧有竖排标签栏, 需要避开
 Module.REFRESH_ON_INSPECT_READY = false    -- 观察对象的专精数据晚于装备到达, 需要收到 INSPECT_READY 后重算
@@ -1084,7 +1084,7 @@ function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpIte
         hexColorMarkup = classColor:GenerateHexColorMarkup()
     end
 
-    -- 专精: 各版本的取法不同, 分别在 Flavors/Standard/Utils.lua 与 Flavors/Forever/Utils.lua 里实现
+    -- 专精: 各版本的取法不同, 分别在 Flavors/Standard/Utils.lua 与 Flavors/Camelot/Utils.lua 里实现
     local specName, specIcon
     if Utils.GetSpecNameAndIcon then
         specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)

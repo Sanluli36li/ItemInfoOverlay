@@ -18,7 +18,7 @@ local DOUBLE_UNIQUENESS_DATABASE = {
     [251513] = {2, 512},    -- 神灵崇拜者的指环
 }
 
--- 可附魔的装备类型: 各版本在 Flavors/Standard/Utils.lua 与 Flavors/Forever/Utils.lua 里填充
+-- 可附魔的装备类型: 各版本在 Flavors/Standard/Utils.lua 与 Flavors/Camelot/Utils.lua 里填充
 -- 值为 true / false, 或 { 最低装等, 最高装等 }
 Utils.EquipLocCanEnchant = {}
 
