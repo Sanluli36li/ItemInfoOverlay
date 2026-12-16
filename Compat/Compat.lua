@@ -325,14 +325,19 @@ SLASH_IIO1 = "/iio"
 SlashCmdList.IIO = function(msg)
 	local command = lower(strtrim(msg or ""))
 
-	if command == "caps" then
+	if command == "" then
+		local LibBlzSettings = LibStub and LibStub("LibBlzSettings-1.0", true)
+		if not LibBlzSettings or not LibBlzSettings:OpenToCategory(ADDON_NAME) then
+			ItemInfoOverlay:Print("暂时无法打开设置界面（战斗中或设置尚未加载）")
+		end
+	elseif command == "caps" then
 		-- 聊天框太短, 默认只写报告到存档; 需要看全文时用 /iio caps print
 		local capsNum = StoreReport()
 		ItemInfoOverlay:Print(format("%d 项接口 / %d 项能力标记已写入存档 compat.debugReport, /reload 后可从 SavedVariables 读取; 想直接看用 /iio caps print", #definitionOrder, capsNum))
 	elseif command == "caps print" then
 		DEFAULT_CHAT_FRAME:AddMessage(table.concat(BuildReportLines(), "\n"))
 	else
-		ItemInfoOverlay:Print("用法: /iio caps (写报告到存档) / /iio caps print (直接打印)")
+		ItemInfoOverlay:Print("用法: /iio (打开设置) / /iio caps (写报告到存档) / /iio caps print (直接打印)")
 	end
 end
 
