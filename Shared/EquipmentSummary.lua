@@ -4,6 +4,7 @@ local Module = ItemInfoOverlay:NewModule("equipmentSummary")
 local Utils = ItemInfoOverlay:GetModule("utils")
 local Compat = ItemInfoOverlay.Compat
 local L = ItemInfoOverlay.Locale
+local issecretvalue = issecretvalue or function() return false end
 
 -- 角色名: 部分客户端(无限)的角色名带后缀(区服/账号), 需要完整显示
 local function GetDisplayUnitName(unit)
@@ -92,10 +93,13 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                 if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                     -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
                     local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
-                    if bonus then
+                    if bonus and not issecretvalue(bonus) then
                         -- 标色优先级: 被递减 → 黄; 否则用该行指定色 (如三属性的蓝) → 绿
-                        local color = (bonus2 and "ffffff00") or row.pctColor or "ff00ff00"
-                        percentText = format(" |c%s%s|r", color, row.pctFormat(bonus, ctx))
+                        local color = (bonus2 and not issecretvalue(bonus2) and "ffffff00") or row.pctColor or "ff00ff00"
+                        local pctText = row.pctFormat(bonus, ctx)
+                        if pctText and not issecretvalue(pctText) then
+                            percentText = format(" |c%s%s|r", color, pctText)
+                        end
                     end
                 end
                 percents[#percents + 1] = percentText
@@ -632,6 +636,14 @@ function Module:RelayoutEquipmentSlots()
     end
 end
 
+-- 接口版本号 (如 120100) 转成可读的游戏版本 (12.1.0)
+local function FormatGameVersion(tocVersion)
+    if type(tocVersion) ~= "number" or tocVersion <= 0 then
+        return L["equipmentSummary.itemStats.tips.unknown"]
+    end
+    return format("%d.%d.%d", math.floor(tocVersion / 10000), math.floor(tocVersion / 100) % 100, tocVersion % 100)
+end
+
 function IIOEquipmentSummaryFrameMixin:OnLoad()
     BackdropTemplateMixin.OnBackdropLoaded(self)
 
@@ -661,6 +673,20 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
             GameTooltip:AddDoubleLine(ITEM_MOD_CR_SPEED_SHORT..": ", (speedRating and format("%d", speedRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
             GameTooltip:AddDoubleLine(ITEM_MOD_CR_LIFESTEAL_SHORT..": ", (lifestealRating and format("%d", lifestealRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
             GameTooltip:AddDoubleLine(ITEM_MOD_CR_AVOIDANCE_SHORT..": ", (avoidRating and format("%d", avoidRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
+        end
+
+        -- 精通等级按专精精通系数缩放: 实时值正常显示; 旧版本缓存标出来源版本并提醒仅供参考; 缺失时提示登录对应专精保存系数
+        if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
+            local masteryCoefficient, stale, sourceVersion = Utils.GetMasteryCoefficient(self.unit)
+            if masteryCoefficient then
+                if stale then
+                    GameTooltip:AddLine(format(L["equipmentSummary.itemStats.tips.masteryScaledStale"], FormatGameVersion(sourceVersion)))
+                else
+                    GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.masteryScaled"])
+                end
+            else
+                GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.masteryMissing"])
+            end
         end
 
         GameTooltip:Show()
@@ -1041,9 +1067,16 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
         if Module:GetConfig(CONFIG_ITEM_STATS) then
             local def = Module.STAT_DEF
+            -- 精通系数按专精取实时值或缓存(见 Flavors/Standard/Utils.lua),
+            -- 战斗中实时值为 secret 时改用缓存; 观察其他玩家时按目标专精查缓存
+            local masteryCoefficient, masteryCoefficientStale
+            if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
+                masteryCoefficient, masteryCoefficientStale = Utils.GetMasteryCoefficient(self.unit)
+            end
             local ctx = {
                 level = level,
-                masteryCoefficient = (Module.HAS_MASTERY_COEFFICIENT and self.unit == "player" and select(2, GetMasteryEffect())) or nil,
+                masteryCoefficient = masteryCoefficient,
+                masteryCoefficientStale = masteryCoefficientStale,
             }
             local text1, text2, text3 = BuildStatTexts(def, totalStats, primaryStat, ctx)
 

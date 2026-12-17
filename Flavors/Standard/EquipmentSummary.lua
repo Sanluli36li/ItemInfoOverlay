@@ -7,16 +7,24 @@ local Compat = ItemInfoOverlay.Compat
 Module.HAS_ITEM_UPGRADE_TRACK = Compat.Caps.IS_STANDARD
 Module.HAS_PVP_ITEM_LEVEL = Compat.Caps.IS_STANDARD
 Module.HAS_MASTERY_COEFFICIENT = true
+Module.REFRESH_ON_INSPECT_READY = true
 
 -- 百分比列格式
 local function FormatPercent(bonus)
     return format("%.1f%%", bonus)
 end
 
--- 精通按专精系数显示
+-- 精通按专精系数显示:
+-- 有系数时显示“递减后百分比 × 系数”的实际效果; 系数来自旧版本存档时把系数标黄提醒
+-- 没有该专精的缓存时退回只显示未乘系数的百分比
 local function FormatMasteryPercent(bonus, ctx)
-    if ctx.masteryCoefficient then
-        return format("%.1f%% (x%.2f)", bonus, ctx.masteryCoefficient)
+    local coefficient = ctx.masteryCoefficient
+    if coefficient then
+        local coefficientText = format("x%.2f", coefficient)
+        if ctx.masteryCoefficientStale then
+            coefficientText = "|cffffff00"..coefficientText.."|r"
+        end
+        return format("%.1f%% (%s)", bonus * coefficient, coefficientText)
     end
     return format("%.1f%%", bonus)
 end

@@ -29,21 +29,44 @@ Utils.EquipLocCanEnchant = {
 -- 专精: 直接查专精信息 (玩家查当前专精, 他人查观察到的专精)
 local issecretvalue = issecretvalue or function() return false end
 
+function Utils.GetSpecID(unit)
+    if unit == "player" then
+        local GetSpecialization = Compat.API.GetSpecialization
+        local GetSpecializationInfo = Compat.API.GetSpecializationInfo
+        local specIndex = GetSpecialization and GetSpecialization()
+        if specIndex and not issecretvalue(specIndex) and GetSpecializationInfo then
+            local specID = GetSpecializationInfo(specIndex)
+            if specID and not issecretvalue(specID) and specID ~= 0 then
+                return specID
+            end
+        end
+        return nil
+    end
+
+    local GetInspectSpecialization = Compat.API.GetInspectSpecialization
+    if not GetInspectSpecialization or not unit then
+        return nil
+    end
+    local ok, specID = pcall(GetInspectSpecialization, unit)
+    if ok and specID and not issecretvalue(specID) and specID ~= 0 then
+        return specID
+    end
+end
+
 function Utils.GetSpecNameAndIcon(unit)
     local GetSpecialization = Compat.API.GetSpecialization
     local GetSpecializationInfo = Compat.API.GetSpecializationInfo
-    local GetInspectSpecialization = Compat.API.GetInspectSpecialization
     local GetSpecializationInfoByID = Compat.API.GetSpecializationInfoByID
 
     if unit == "player" then
         local specIndex = GetSpecialization and GetSpecialization()
-        if specIndex and GetSpecializationInfo then
+        if specIndex and not issecretvalue(specIndex) and GetSpecializationInfo then
             local _, specName, _, specIcon = GetSpecializationInfo(specIndex)
             return specName, specIcon
         end
     else
-        local specID = GetInspectSpecialization and GetInspectSpecialization(unit)
-        if specID and not issecretvalue(specID) and specID ~= 0 and GetSpecializationInfoByID then
+        local specID = Utils.GetSpecID(unit)
+        if specID and GetSpecializationInfoByID then
             local _, specName, _, specIcon = GetSpecializationInfoByID(specID)
             return specName, specIcon
         end
@@ -218,6 +241,12 @@ local COMBAT_RATINGS = {
     ITEM_MOD_CR_AVOIDANCE_SHORT = { CR_AVOIDANCE, COMBAT_RATING_DECREASING2 }
 }
 
+-- 游戏版本号 (tocVersion, 如 120100 = 12.1.0)
+local function GetGameVersionKey()
+    local _, _, _, tocVersion = GetBuildInfo()
+    return tocVersion or 0
+end
+
 function Utils.UpdateCombatStatsRatings()
     -- 怀旧服没有 GetCombatRatingBonusForCombatRatingValue, 百分比列取不到数据, 直接跳过
     if type(GetCombatRatingBonusForCombatRatingValue) ~= "function" then
@@ -249,6 +278,79 @@ function Utils.GetCombatStatsRatings(stat, level)
         return statsRatings[level][stat]
     end
 end
+
+-- 精通系数(GetMasteryEffect 的第二个返回值)不是每版本都会变,
+-- masteryEffect[specID] = { 倍率, 缓存时的游戏版本号 }
+-- 战斗中被 secret 保护的实时值取不到时用它兜底, 观察其他玩家时也按目标专精查这张表
+local MASTERY_EFFECT_KEY = "masteryEffect"
+
+local function GetMasteryEffectCache(create)
+    local cache = ItemInfoOverlay:GetConfig(MASTERY_EFFECT_KEY)
+    if type(cache) ~= "table" then
+        if not create then
+            return nil
+        end
+        cache = {}
+        ItemInfoOverlay:SetConfig(MASTERY_EFFECT_KEY, cache)
+    end
+    return cache
+end
+
+local function StoreMasteryCoefficient(specID, coefficient)
+    if not specID or issecretvalue(specID) or not coefficient or issecretvalue(coefficient)
+        or type(coefficient) ~= "number" then
+        return
+    end
+    local cache = GetMasteryEffectCache(true)
+    cache[specID] = { coefficient, GetGameVersionKey() }
+end
+
+-- 登录/切换专精时刷新当前专精的缓存
+function Utils.UpdateMasteryCoefficient()
+    if type(GetMasteryEffect) ~= "function" then
+        return
+    end
+    local specID = Utils.GetSpecID("player")
+    if not specID then
+        return
+    end
+    local ok, _, coefficient = pcall(GetMasteryEffect)
+    if ok then
+        StoreMasteryCoefficient(specID, coefficient)
+    end
+end
+
+-- 返回某单位的精通系数、“是否来自旧版本缓存”以及缓存时的游戏版本号:
+-- 玩家优先读实时值并刷新缓存; 实时值取不到(战斗中为 secret)或观察其他玩家时按专精查存档
+function Utils.GetMasteryCoefficient(unit)
+    local specID = Utils.GetSpecID(unit)
+    if not specID then
+        return nil, false
+    end
+
+    if unit == "player" and type(GetMasteryEffect) == "function" then
+        local ok, _, coefficient = pcall(GetMasteryEffect)
+        if ok and coefficient and not issecretvalue(coefficient) and type(coefficient) == "number" then
+            StoreMasteryCoefficient(specID, coefficient)
+            return coefficient, false
+        end
+    end
+
+    local cache = GetMasteryEffectCache(false)
+    local entry = cache and cache[specID]
+    if type(entry) == "table" then
+        local coefficient = entry[1]
+        if coefficient and not issecretvalue(coefficient) and type(coefficient) == "number" then
+            return coefficient, entry[2] ~= GetGameVersionKey(), entry[2]
+        end
+    end
+    return nil, false
+end
+
+function Utils:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
+    Utils.UpdateMasteryCoefficient()
+end
+Utils:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
 
 function Utils.CalculateStatsRatings(stat, statNum, level)
     local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")

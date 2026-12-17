@@ -636,6 +636,9 @@ function Utils:AfterLogin()
     if Utils.UpdateCombatStatsRatings then
         Utils.UpdateCombatStatsRatings()
     end
+    if Utils.UpdateMasteryCoefficient then
+        Utils.UpdateMasteryCoefficient()
+    end
 
     -- 预载入装备唯一信息名称
     local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
