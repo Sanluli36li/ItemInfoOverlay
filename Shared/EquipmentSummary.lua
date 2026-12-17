@@ -664,7 +664,14 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
             local lifestealRating = Utils.GetCombatStatsRatings("ITEM_MOD_CR_LIFESTEAL_SHORT", self.level)
             local avoidRating = Utils.GetCombatStatsRatings("ITEM_MOD_CR_AVOIDANCE_SHORT", self.level)
 
-            GameTooltip:AddLine(format(L["equipmentSummary.itemStats.tips.line2"], self.level))
+            GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.line2"], format(L["equipmentSummary.itemStats.tips.line2Level"], self.level), nil, nil, nil, nil, nil, nil)
+            -- 等级转化率缓存来自旧版本(按资料片主版本判断)时, 标出数据来源版本; 旧存档无版本号显示未知
+            if Utils.IsCombatStatsRatingsVersionChanged then
+                local ratingsVersionChanged, ratingsVersion = Utils.IsCombatStatsRatingsVersionChanged(self.level)
+                if ratingsVersionChanged then
+                    GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.dataSource"], FormatGameVersion(ratingsVersion), 1, 1, 0, 1, 1, 0)
+                end
+            end
             GameTooltip:AddDoubleLine(ITEM_MOD_CRIT_RATING_SHORT..": ", (critRating and format("%d", critRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
             GameTooltip:AddDoubleLine(ITEM_MOD_HASTE_RATING_SHORT..": ", (hasteRating and format("%d", hasteRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
             GameTooltip:AddDoubleLine(ITEM_MOD_MASTERY_RATING_SHORT..": ", (masteryRating and format("%d", masteryRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)

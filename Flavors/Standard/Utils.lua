@@ -247,6 +247,15 @@ local function GetGameVersionKey()
     return tocVersion or 0
 end
 
+-- 跟随等级的副属性转化率一般不会随小版本变化,
+-- 比较缓存版本时只看资料片主版本号 (如 120100 -> 12), 忽略小版本号
+local function GetExpansionVersion(tocVersion)
+    if type(tocVersion) ~= "number" or tocVersion <= 0 then
+        return nil
+    end
+    return math.floor(tocVersion / 10000)
+end
+
 function Utils.UpdateCombatStatsRatings()
     -- 怀旧服没有 GetCombatRatingBonusForCombatRatingValue, 百分比列取不到数据, 直接跳过
     if type(GetCombatRatingBonusForCombatRatingValue) ~= "function" then
@@ -260,11 +269,14 @@ function Utils.UpdateCombatStatsRatings()
         ItemInfoOverlay:SetConfig("statsRatings", statsRatings)
     end
 
-    statsRatings[UnitLevel("player")] = {}
+    local level = UnitLevel("player")
+    -- version 记录这份等级转化率获取时的完整版本号; 旧存档只有单一数值, 没有这个字段
+    local levelRatings = { version = GetGameVersionKey() }
+    statsRatings[level] = levelRatings
 
     for i, stat in pairs(COMBAT_RATINGS) do
         -- 1 点属性能换多少百分比, 取倒数即 1% 所需的属性点数
-        statsRatings[UnitLevel("player")][i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
+        levelRatings[i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
     end
 end
 
@@ -283,6 +295,23 @@ end
 -- masteryEffect[specID] = { 倍率, 缓存时的游戏版本号 }
 -- 战斗中被 secret 保护的实时值取不到时用它兜底, 观察其他玩家时也按目标专精查这张表
 local MASTERY_EFFECT_KEY = "masteryEffect"
+
+-- 某等级转化率缓存的数据来源版本及其是否与当前主版本不一致:
+-- 返回 (是否不一致, 缓存的完整版本号); 旧存档没有记录版本号时第二个返回值为 nil
+function Utils.IsCombatStatsRatingsVersionChanged(level)
+    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
+    if not level then
+        level = UnitLevel("player")
+    end
+
+    local levelRatings = statsRatings and statsRatings[level]
+    if type(levelRatings) ~= "table" then
+        return false
+    end
+
+    local cachedVersion = levelRatings.version
+    return GetExpansionVersion(cachedVersion) ~= GetExpansionVersion(GetGameVersionKey()), cachedVersion
+end
 
 local function GetMasteryEffectCache(create)
     local cache = ItemInfoOverlay:GetConfig(MASTERY_EFFECT_KEY)
