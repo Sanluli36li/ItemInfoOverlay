@@ -243,6 +243,10 @@ local COMBAT_RATINGS = {
 
 -- 游戏版本号 (tocVersion, 如 120100 = 12.1.0)
 local function GetGameVersionKey()
+    local GetBuildInfo = Compat.API.GetBuildInfo
+    if not GetBuildInfo then
+        return 0
+    end
     local _, _, _, tocVersion = GetBuildInfo()
     return tocVersion or 0
 end
@@ -258,7 +262,8 @@ end
 
 function Utils.UpdateCombatStatsRatings()
     -- 怀旧服没有 GetCombatRatingBonusForCombatRatingValue, 百分比列取不到数据, 直接跳过
-    if type(GetCombatRatingBonusForCombatRatingValue) ~= "function" then
+    local GetCombatRatingBonusForCombatRatingValue = Compat.API.GetCombatRatingBonusForCombatRatingValue
+    if not GetCombatRatingBonusForCombatRatingValue then
         return
     end
 
@@ -276,7 +281,7 @@ function Utils.UpdateCombatStatsRatings()
 
     for i, stat in pairs(COMBAT_RATINGS) do
         -- 1 点属性能换多少百分比, 取倒数即 1% 所需的属性点数
-        levelRatings[i] = 1 /  GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
+        levelRatings[i] = 1 / GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
     end
 end
 
@@ -336,7 +341,8 @@ end
 
 -- 登录/切换专精时刷新当前专精的缓存
 function Utils.UpdateMasteryCoefficient()
-    if type(GetMasteryEffect) ~= "function" then
+    local GetMasteryEffect = Compat.API.GetMasteryEffect
+    if not GetMasteryEffect then
         return
     end
     local specID = Utils.GetSpecID("player")
@@ -357,7 +363,8 @@ function Utils.GetMasteryCoefficient(unit)
         return nil, false
     end
 
-    if unit == "player" and type(GetMasteryEffect) == "function" then
+    local GetMasteryEffect = Compat.API.GetMasteryEffect
+    if unit == "player" and GetMasteryEffect then
         local ok, _, coefficient = pcall(GetMasteryEffect)
         if ok and coefficient and not issecretvalue(coefficient) and type(coefficient) == "number" then
             StoreMasteryCoefficient(specID, coefficient)

@@ -75,6 +75,7 @@ local API_DEFS = {
 	{ "GetCombatRatingBonusForCombatRatingValue", { "GetCombatRatingBonusForCombatRatingValue" } },
 
 	-- 其他
+	{ "GetBuildInfo",              { "GetBuildInfo" } },
 	{ "IsAddOnLoaded",             { "C_AddOns.IsAddOnLoaded", "IsAddOnLoaded" } },
 	{ "GetCurrencyInfoFromLink",   { "C_CurrencyInfo.GetCurrencyInfoFromLink", "GetCurrencyInfoFromLink" } },
 	{ "GetKeystoneLevelRarityColor", { "C_ChallengeMode.GetKeystoneLevelRarityColor" } },
