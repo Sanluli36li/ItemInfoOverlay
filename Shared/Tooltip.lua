@@ -161,6 +161,60 @@ end
 
 -- 往 tooltip 里加一行"标签: 数值", 返回右侧文字的引用
 -- 行号用加之前后的 NumLines 差值定位: 之后再有别的插件追加行也不会顶偏我们的下标
+-- 下面两列宽度按文字实际宽度预留: AddDoubleLine 之后再用 FontString:SetText 把右值从 "..."
+-- 换成较长的天赋文本时, 提示框不会自己重新计算宽度; 目标名字较短时右列会向左压到标签上
+local DOUBLE_LINE_HORIZONTAL_PADDING = 40
+
+local function GetFontStringWidth(fontString)
+    if not fontString then
+        return nil
+    end
+    if fontString.GetUnboundedStringWidth then
+        return fontString:GetUnboundedStringWidth()
+    end
+    if fontString.GetStringWidth then
+        return fontString:GetStringWidth()
+    end
+end
+
+-- SetMinimumWidth 会一直留在复用的 tooltip 上, 所以记录原值并在清空/隐藏时还原
+local function RestoreTooltipMinWidth(tooltip)
+    local applied = tooltip.iioAppliedMinWidth
+    if not applied then
+        return
+    end
+
+    if tooltip.SetMinimumWidth and tooltip.GetMinimumWidth and tooltip:GetMinimumWidth() == applied then
+        tooltip:SetMinimumWidth(tooltip.iioBaseMinWidth or 0)
+    end
+    tooltip.iioAppliedMinWidth = nil
+    tooltip.iioBaseMinWidth = nil
+end
+
+local function FitTooltipDoubleLine(tooltip, left, right)
+    if not (tooltip and left and right and tooltip.SetMinimumWidth and tooltip.GetMinimumWidth) then
+        return
+    end
+
+    local leftWidth = GetFontStringWidth(left)
+    local rightWidth = GetFontStringWidth(right)
+    if not leftWidth or not rightWidth then
+        return
+    end
+
+    local required = math.ceil(leftWidth + rightWidth) + DOUBLE_LINE_HORIZONTAL_PADDING
+    local current = tooltip:GetMinimumWidth() or 0
+    if current >= required then
+        return
+    end
+
+    if not tooltip.iioAppliedMinWidth or current ~= tooltip.iioAppliedMinWidth then
+        tooltip.iioBaseMinWidth = current
+    end
+    tooltip.iioAppliedMinWidth = required
+    tooltip:SetMinimumWidth(required)
+end
+
 local function AddStatLine(tooltip, label, text)
     local before = tooltip:NumLines()
     tooltip:AddDoubleLine(label, text, nil, nil, nil, 1, 1, 1)
@@ -170,9 +224,21 @@ local function AddStatLine(tooltip, label, text)
         return
     end
 
+    local name = tooltip:GetName()
+    local left = tooltip.GetLeftLine and tooltip:GetLeftLine(index)
+    if not left and name then
+        left = _G[name.."TextLeft"..index]
+    end
+
     local right = tooltip.GetRightLine and tooltip:GetRightLine(index)
-    if not right and tooltip:GetName() then
-        right = _G[tooltip:GetName().."TextRight"..index]
+    if not right and name then
+        right = _G[name.."TextRight"..index]
+    end
+
+    if right then
+        right.iioLeftLine = left
+        right.iioTooltip = tooltip
+        FitTooltipDoubleLine(tooltip, left, right)
     end
 
     return right
@@ -181,6 +247,9 @@ end
 local function SetLineText(line, text)
     if line and line.SetText then
         line:SetText(text)
+        if line.iioTooltip and line.iioLeftLine then
+            FitTooltipDoubleLine(line.iioTooltip, line.iioLeftLine, line)
+        end
     end
 end
 
@@ -438,6 +507,7 @@ local function OnUnitTooltipPostCall(tooltip, data)
     -- tooltip 是复用的: 先停掉上一批行的补点动画并清引用, 免得刷新或动画打到别人的行上
     SetLinePending(tooltip.iioLevelLine, false)
     SetLinePending(tooltip.iioTalentLine, false)
+    RestoreTooltipMinWidth(tooltip)
     tooltip.iioGuid = nil
     tooltip.iioLevelLine = nil
     tooltip.iioTalentLine = nil
@@ -451,6 +521,29 @@ local function OnUnitTooltipPostCall(tooltip, data)
     local unit, guid = GetTooltipUnitInfo(tooltip)
     if not guid or not unit or not UnitIsPlayer(unit) then
         return
+    end
+
+    local unit, guid = GetTooltipUnitInfo(tooltip)
+    if not guid or not unit or not UnitIsPlayer(unit) then
+        return
+    end
+
+    -- tooltip 显示期间动画会一直转, 隐藏时停掉, 重新悬停时 PostCall 会再开
+    -- 同时清掉我们自己抬高的最小宽度, 避免共享 GameTooltip 污染后续提示
+    if not tooltip.iioHideHooked then
+        tooltip.iioHideHooked = true
+        tooltip:HookScript("OnHide", function(self)
+            RestoreTooltipMinWidth(self)
+            SetLinePending(self.iioLevelLine, false)
+            SetLinePending(self.iioTalentLine, false)
+            -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
+            if self.iioGuid and dwellPending[self.iioGuid] then
+                dwellPending[self.iioGuid] = nil
+            end
+        end)
+        if hooksecurefunc then
+            hooksecurefunc(tooltip, "ClearLines", RestoreTooltipMinWidth)
+        end
     end
 
     -- 自身信息是独立子选项, 未开启时保持原来的行为, 不处理自己的鼠标提示
@@ -470,18 +563,6 @@ local function OnUnitTooltipPostCall(tooltip, data)
     end
 
     activeTooltips[tooltip] = true
-    -- tooltip 显示期间动画会一直转, 隐藏时停掉, 重新悬停时 PostCall 会再开
-    if not tooltip.iioHideHooked then
-        tooltip.iioHideHooked = true
-        tooltip:HookScript("OnHide", function(self)
-            SetLinePending(self.iioLevelLine, false)
-            SetLinePending(self.iioTalentLine, false)
-            -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
-            if self.iioGuid and dwellPending[self.iioGuid] then
-                dwellPending[self.iioGuid] = nil
-            end
-        end)
-    end
 
     tooltip.iioGuid = guid
     if showItemLevel then
