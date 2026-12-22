@@ -18,6 +18,52 @@ local TALENT_CACHE_TTL = 1800
 -- 缓存条目上限, 超出后整体清空 (与聊天链接缓存同一种做法, 不做 LRU)
 local CACHE_LIMIT = 300
 
+-- 观察结果缓存: guid -> { 时间, 值 }
+-- 装等和天赋共用同一套过期判断、容量清空和按队伍 GUID 裁剪逻辑
+local function CreateGuidCache(ttl)
+    local Cache = {}
+    local entries = {}
+    local count = 0
+
+    -- 不看时效: 过期的旧值继续顶上, 等到新数据回来再覆盖
+    function Cache:Get(guid)
+        local cached = entries[guid]
+        return cached and cached[2]
+    end
+
+    -- 是否还在有效期内, 只用于判断要不要重新观察, 与显示无关
+    function Cache:IsFresh(guid)
+        local cached = entries[guid]
+        return cached and cached[1] + ttl > GetTime()
+    end
+
+    function Cache:Store(guid, value)
+        if not entries[guid] then
+            count = count + 1
+            if count > CACHE_LIMIT then
+                wipe(entries)
+                count = 1
+            end
+        end
+
+        entries[guid] = { GetTime(), value }
+    end
+
+    function Cache:Prune(inGroup)
+        local remaining = 0
+        for guid in pairs(entries) do
+            if inGroup[guid] then
+                remaining = remaining + 1
+            else
+                entries[guid] = nil
+            end
+        end
+        count = remaining
+    end
+
+    return Cache
+end
+
 -- 鼠标在目标上停留多久才真正发起观察:
 -- 快速扫过一串单位时, 每次悬停都发 NotifyInspect 只会被客户端节流丢掉, 反而一个都拿不到
 local DWELL_DELAY = 0.25
@@ -31,10 +77,8 @@ local TALENT_RETRY_INTERVAL = 0.5
 local TALENT_PENDING_WINDOW = TALENT_RETRY_COUNT * TALENT_RETRY_INTERVAL + 0.5
 
 -- 观察结果缓存: guid -> { 时间, 物品等级 } / guid -> { 时间, 主天赋文本 }
-local itemLevelCache = {}
-local itemLevelCacheCount = 0
-local talentCache = {}
-local talentCacheCount = 0
+local itemLevelCache = CreateGuidCache(ITEM_LEVEL_CACHE_TTL)
+local talentCache = CreateGuidCache(TALENT_CACHE_TTL)
 -- 正在补查天赋的目标: guid -> 截止时间, 只影响 "..." 与 N/A 的判定
 local talentPending = {}
 
@@ -78,52 +122,9 @@ local function GetTooltipUnitInfo(tooltip)
     end
 end
 
--- 不看时效: 过期的旧值继续顶上, 等到新数据回来再覆盖
-local function GetCachedItemLevel(guid)
-    local cached = itemLevelCache[guid]
-    return cached and cached[2]
-end
-
--- 装等是否还在有效期内, 只用于判断要不要重新观察
-local function IsItemLevelFresh(guid)
-    local cached = itemLevelCache[guid]
-    return cached and cached[1] + ITEM_LEVEL_CACHE_TTL > GetTime()
-end
-
-local function StoreItemLevel(guid, itemLevel)
-    if not itemLevelCache[guid] then
-        itemLevelCacheCount = itemLevelCacheCount + 1
-        if itemLevelCacheCount > CACHE_LIMIT then
-            wipe(itemLevelCache)
-            itemLevelCacheCount = 1
-        end
-    end
-
-    itemLevelCache[guid] = { GetTime(), itemLevel }
-end
-
--- 天赋不看时效: 旧值比 N/A 有用, 由 TALENT_CACHE_TTL 决定什么时候值得重新观察
-local function GetCachedTalent(guid)
-    local cached = talentCache[guid]
-    return cached and cached[2]
-end
-
--- 天赋是否还在 TTL 内, 只用于判断要不要重新观察, 与显示无关
-local function IsTalentFresh(guid)
-    local cached = talentCache[guid]
-    return cached and cached[1] + TALENT_CACHE_TTL > GetTime()
-end
-
+-- 天赋缓存写入成功后顺带清掉待查标记
 local function StoreTalent(guid, text)
-    if not talentCache[guid] then
-        talentCacheCount = talentCacheCount + 1
-        if talentCacheCount > CACHE_LIMIT then
-            wipe(talentCache)
-            talentCacheCount = 1
-        end
-    end
-
-    talentCache[guid] = { GetTime(), text }
+    talentCache:Store(guid, text)
     talentPending[guid] = nil
 end
 
@@ -217,7 +218,7 @@ local function RefreshTooltip(tooltip)
         return
     end
 
-    local itemLevel = GetCachedItemLevel(guid)
+    local itemLevel = itemLevelCache:Get(guid)
     -- 停留等待期和请求在途都算"在等", 免得先闪一下 N/A
     local waiting = pendingGuid == guid or dwellPending[guid] ~= nil
 
@@ -237,7 +238,7 @@ local function RefreshTooltip(tooltip)
     end
 
     if tooltip.iioTalentLine then
-        local talentText = GetCachedTalent(guid)
+        local talentText = talentCache:Get(guid)
         local talentWaiting = waiting or IsTalentPending(guid)
         if talentText then
             SetLineText(tooltip.iioTalentLine, talentText)
@@ -261,7 +262,7 @@ end
 
 -- 补查窗口到期: 只有还是同一次等待时才收尾, 免得把后来发起的新等待一起清掉
 local function ExpireTalentPending(guid, deadline)
-    if talentPending[guid] ~= deadline or talentCache[guid] then
+    if talentPending[guid] ~= deadline or talentCache:Get(guid) then
         return
     end
     talentPending[guid] = nil
@@ -315,10 +316,10 @@ end
 
 -- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
 local function NeedsInspect(guid)
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not IsItemLevelFresh(guid) then
+    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not itemLevelCache:IsFresh(guid) then
         return true
     end
-    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not IsTalentFresh(guid)
+    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not talentCache:IsFresh(guid)
 end
 
 local function RequestInspect(guid)
@@ -548,7 +549,7 @@ function Module:INSPECT_READY(guid)
         if stable or exhausted then
             -- 稳定 (或确实等不到了) 才落缓存: 稳定时是完整快照的装等, 等不到时退回取到的最大值
             if bestLevel then
-                StoreItemLevel(guid, bestLevel)
+                itemLevelCache:Store(guid, bestLevel)
             end
             FinishSampling()
             return
@@ -560,7 +561,7 @@ function Module:INSPECT_READY(guid)
     if showItemLevel then
         local directItemLevel = GetDirectInspectItemLevel(unit)
         if directItemLevel then
-            StoreItemLevel(guid, math.floor(directItemLevel))
+            itemLevelCache:Store(guid, math.floor(directItemLevel))
             RefreshTooltipsForGuid(guid)
         else
             samplingGuid[guid] = true
@@ -596,25 +597,8 @@ local function PruneCachesOutsideGroup()
         end
     end
 
-    local count = 0
-    for guid in pairs(itemLevelCache) do
-        if inGroup[guid] then
-            count = count + 1
-        else
-            itemLevelCache[guid] = nil
-        end
-    end
-    itemLevelCacheCount = count
-
-    count = 0
-    for guid in pairs(talentCache) do
-        if inGroup[guid] then
-            count = count + 1
-        else
-            talentCache[guid] = nil
-        end
-    end
-    talentCacheCount = count
+    itemLevelCache:Prune(inGroup)
+    talentCache:Prune(inGroup)
 
     -- 队伍已经换了, 还挂着的 "..." 没有意义
     for guid in pairs(talentPending) do
@@ -629,7 +613,5 @@ function Module:ZONE_CHANGED()
 end
 Module:RegisterEvent("ZONE_CHANGED")
 
-function Module:ZONE_CHANGED_NEW_AREA()
-    PruneCachesOutsideGroup()
-end
+Module.ZONE_CHANGED_NEW_AREA = Module.ZONE_CHANGED
 Module:RegisterEvent("ZONE_CHANGED_NEW_AREA")
