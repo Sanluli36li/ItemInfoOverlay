@@ -467,8 +467,16 @@ local function isPvpItem(itemLink, pvpItemLevel)
         -- 没有PvP物品等级
         return false
     end
+    if not itemLink then
+        return false
+    end
 
-    local itemEquipLoc, _, _, _, _, _, _, setID= select(9, Compat.API.GetItemInfo(itemLink))
+    local GetItemInfo = Compat.API.GetItemInfo
+    if not GetItemInfo then
+        return false
+    end
+
+    local itemEquipLoc, _, _, _, _, _, _, setID = select(9, GetItemInfo(itemLink))
 
     if setID and (itemEquipLoc == "INVTYPE_HEAD"
     or itemEquipLoc == "INVTYPE_SHOULDER"
@@ -487,15 +495,31 @@ end
 -- 按 资料片/赛季 + 部位 匹配。返回值: 能加的孔数, 以及这些孔要用哪个打孔物品;
 -- 装备自带的插槽不在这里统计。
 function Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
-    local itemEquipLoc, _, _, _, _, _, expansionID = select(9, Compat.API.GetItemInfo(itemLink))
+    if not itemLink or not itemLevel or issecretvalue(itemLevel) or type(itemLevel) ~= "number" then
+        return 0
+    end
+
+    local GetItemInfo = Compat.API.GetItemInfo
+    if not GetItemInfo then
+        return 0
+    end
+
+    local itemEquipLoc, _, _, _, _, _, expansionID = select(9, GetItemInfo(itemLink))
+    if not itemEquipLoc then
+        return 0
+    end
+
     local GetCurrentDisplaySeasonID = Compat.API.GetCurrentDisplaySeasonID
     local seasonID = GetCurrentDisplaySeasonID and GetCurrentDisplaySeasonID()
+    local seasonInfo = seasonID and EQUIP_LOC_MAX_SOCKETS.season[seasonID]
+    local seasonSocketInfo = seasonInfo and seasonInfo[itemEquipLoc]
     local maxSocketInfo
 
-    if seasonID and EQUIP_LOC_MAX_SOCKETS.season[seasonID] and EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc] and itemLevel >= EQUIP_LOC_MAX_SOCKETS.season[seasonID].minItemLevel then
-        maxSocketInfo = EQUIP_LOC_MAX_SOCKETS.season[seasonID][itemEquipLoc]
-    elseif EQUIP_LOC_MAX_SOCKETS.expansion[expansionID] and EQUIP_LOC_MAX_SOCKETS.expansion[expansionID][itemEquipLoc] then
-        maxSocketInfo = EQUIP_LOC_MAX_SOCKETS.expansion[expansionID][itemEquipLoc]
+    if seasonSocketInfo and seasonInfo.minItemLevel and itemLevel >= seasonInfo.minItemLevel then
+        maxSocketInfo = seasonSocketInfo
+    else
+        local expansionInfo = expansionID and EQUIP_LOC_MAX_SOCKETS.expansion[expansionID]
+        maxSocketInfo = expansionInfo and expansionInfo[itemEquipLoc]
     end
 
     if maxSocketInfo then
