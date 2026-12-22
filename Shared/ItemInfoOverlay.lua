@@ -742,8 +742,9 @@ end
 -- 暴雪函数安全钩子
 --------------------
 
--- 通用钩子
-hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, suppressOverlays, isBound)
+-- 通用处理: 全局 SetItemButtonQuality 与 ItemButtonMixin 方法都走这里,
+-- 只有后者会尝试从按钮的 ItemLocation 取值
+local function HandleItemButtonQuality(button, itemIDOrLink, fromMixin)
     -- 暴雪部分路径(如 LFG/场景框架)会传入空 button, 提前拦截避免索引报错
     if not button then
         return
@@ -768,75 +769,51 @@ hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink, s
     end
 
     if not isLoot and not isMail and not Module:GetConfig("frames.other") then
-        if button and button.ItemInfoOverlay then
-            ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
+        if button.ItemInfoOverlay then
+            Module:ReleaseItemInfoOverlay(button)
         end
         return
     elseif button.ItemInfoOverlay == false or (button.ItemInfoOverlay and button.ItemInfoOverlay.type) then
         return
     end
 
-    if button and button.SetItemButtonQuality then
-        -- 跳过带有ItemButtonMixin等带有此函数的类型 防止重复操作
+    if not fromMixin and button.SetItemButtonQuality then
+        -- 跳过带有 ItemButtonMixin 等带有此函数的类型, 防止重复操作
         return
-    elseif itemIDOrLink then
-        if tonumber(itemIDOrLink) then
-        else
-            -- 能直接获取到物品链接
-            Utils.GetItemInfoOverlay(button):SetItemFromLink(itemIDOrLink)
+    end
+
+    if fromMixin then
+        local location = button.GetItemLocation and button:GetItemLocation()
+        if location and location:IsValid() then
+            -- GetItemLocation (背包/战团银行)
+            Utils.GetItemInfoOverlay(button):SetItemFromLocation(location)
+            return
+        end
+        location = button.GetItemLocationCallback and button:GetItemLocationCallback()
+        if location and location:IsValid() then
+            -- GetItemLocationCallback (专业装备栏)
+            Utils.GetItemInfoOverlay(button):SetItemFromLocation(location)
             return
         end
     end
+
+    if itemIDOrLink and not tonumber(itemIDOrLink) then
+        -- 能直接获取到物品链接
+        Utils.GetItemInfoOverlay(button):SetItemFromLink(itemIDOrLink)
+        return
+    end
     Module:ReleaseItemInfoOverlay(button)
+end
+
+-- 通用钩子
+hooksecurefunc("SetItemButtonQuality", function(button, quality, itemIDOrLink)
+    HandleItemButtonQuality(button, itemIDOrLink, false)
 end)
 
 -- 经典服(1.15.x / 2.5.x / 5.5.x)的 ItemButtonMixin 只有 SetItemLocation/GetItemLocation 等方法,
 -- 没有 SetItemButtonQuality, 直接 hook 会在加载期报"non-existing function"
-local function ItemButtonMixinSetItemButtonQuality(button, quality, itemIDOrLink, suppressOverlays, isBound)
-    if BaganatorButtons.Handle(button, itemIDOrLink) then
-        return
-    end
-
-    -- 掉落拾取窗口有自己的开关, 不受"其他"影响
-    local isLoot = IsButtonInFrame(button, _G.LootFrame)
-    if isLoot and not Module:GetConfig("frames.blizzard.loot") then
-        Module:ReleaseItemInfoOverlay(button)
-        return
-    end
-
-    -- 邮件列表同理
-    local isMail = IsButtonInFrame(button, _G.InboxFrame)
-    if isMail and not Module:GetConfig("frames.blizzard.mail") then
-        Module:ReleaseItemInfoOverlay(button)
-        return
-    end
-
-    if not isLoot and not isMail and not Module:GetConfig("frames.other") then
-        if button.ItemInfoOverlay then
-            ItemInfoOverlay:GetModule("itemInfoOverlay"):ReleaseItemInfoOverlay(button)
-        end
-        return
-    elseif button.ItemInfoOverlay == false or (button.ItemInfoOverlay and button.ItemInfoOverlay.type) then
-        return
-    end
-
-    if button.GetItemLocation and button:GetItemLocation() and button:GetItemLocation():IsValid() then
-        -- GetItemLocation (背包/战团银行)
-        Utils.GetItemInfoOverlay(button):SetItemFromLocation(button:GetItemLocation())
-        return
-    elseif button.GetItemLocationCallback and button:GetItemLocationCallback() and button:GetItemLocationCallback():IsValid() then
-        -- GetItemLocationCallback (专业装备栏)
-        Utils.GetItemInfoOverlay(button):SetItemFromLocation(button:GetItemLocationCallback())
-        return
-    elseif itemIDOrLink then
-        if tonumber(itemIDOrLink) then
-        else
-            -- 能直接获取到物品链接
-            Utils.GetItemInfoOverlay(button):SetItemFromLink(itemIDOrLink)
-            return
-        end
-    end
-    Module:ReleaseItemInfoOverlay(button)
+local function ItemButtonMixinSetItemButtonQuality(button, quality, itemIDOrLink)
+    HandleItemButtonQuality(button, itemIDOrLink, true)
 end
 
 if ItemButtonMixin and ItemButtonMixin.SetItemButtonQuality then
