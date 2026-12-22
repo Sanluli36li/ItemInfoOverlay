@@ -1346,7 +1346,20 @@ Module:RegisterEvent("TRAIT_CONFIG_UPDATED")
 -- 观察对象的天赋数据到达: 重算装备总览(专精靠天赋点数, 数据晚于装备到达)
 function Module:INSPECT_READY(guid)
     local frame = Module.REFRESH_ON_INSPECT_READY and IIOEquipmentSummaryInspectFrame
-    if frame and frame:IsShown() and frame.unit and UnitGUID(frame.unit) == guid then
+    if not frame or not frame:IsShown() or not frame.unit then
+        return
+    end
+
+    -- 正式服会用 secret 值包装 GUID, 比较前必须先过滤
+    if issecretvalue(guid) then
+        return
+    end
+    local unitGUID = UnitGUID(frame.unit)
+    if not unitGUID or issecretvalue(unitGUID) then
+        return
+    end
+
+    if unitGUID == guid then
         frame:Refresh()
     end
 end
