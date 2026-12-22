@@ -61,9 +61,10 @@ Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
 
 -- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
 -- 有这一栏时主手留在右侧, 远程接过副手原本的左侧位置, 副手改到图标下方居中
-Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
-if Module.HAS_RANGED_SLOT then
-    EQUIPMENT_SLOTS[18] = {id = 18, side = "LEFT", name = "Ranged", offsetY = -8}
+local rangedSlotID = Utils.GetRangedSlotID()
+Module.HAS_RANGED_SLOT = rangedSlotID ~= nil
+if rangedSlotID then
+    EQUIPMENT_SLOTS[rangedSlotID] = {id = rangedSlotID, side = "LEFT", name = "Ranged", offsetY = -8}
     EQUIPMENT_SLOTS[17].below = true
 end
 

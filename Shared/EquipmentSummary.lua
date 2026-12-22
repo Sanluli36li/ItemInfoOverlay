@@ -335,13 +335,14 @@ Module.EQUIPMENT_SLOTS = EQUIPMENT_SLOTS
 
 -- 远程/圣物栏位 (18号): 经典系客户端才有, 正式服没有.
 -- 本文件在 EquipmentSummary.xml 顶部先于面板实例化执行, 所以这里补完栏位不必再重排
-Module.HAS_RANGED_SLOT = Utils.GetRangedSlotID() ~= nil
-if Module.HAS_RANGED_SLOT then
-    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = 18, name = rawget(_G, "RANGEDSLOT") or "Ranged", ranged = true }
+local rangedSlotID = Utils.GetRangedSlotID()
+Module.HAS_RANGED_SLOT = rangedSlotID ~= nil
+if rangedSlotID then
+    EQUIPMENT_SLOTS[#EQUIPMENT_SLOTS + 1] = { slotId = rangedSlotID, name = rawget(_G, "RANGEDSLOT") or "Ranged", ranged = true }
 end
 
 -- 远程/圣物栏位在槽位表里的位置, 名称按职业区分
-local RANGED_SLOT_ID = 18
+local RANGED_SLOT_ID = rangedSlotID
 
 -- 使用圣物(圣契/图腾/神像)的职业由客户端判断
 local function GetRangedSlotName(unit)

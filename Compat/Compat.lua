@@ -167,22 +167,22 @@ local caps
 -- 这样 RefreshCaps 重算后不会被冲掉
 local capOverrides = {}
 
--- 远程/圣物栏是否存在: 靠槽位名反查, 移除该栏的客户端(正式服/熊猫人)拿不到槽位
--- 各客户端登记的名字大小写不统一, 两种写法都试
+-- 远程/圣物栏位 ID: 靠槽位名反查, 移除该栏的客户端(正式服/熊猫人)拿不到槽位
+-- 各客户端登记的名字大小写不统一, 两种写法都试; 返回实际槽位号供各模块统一使用
 local RANGED_SLOT_NAMES = { "RangedSlot", "RANGEDSLOT" }
 
-local function HasRangedSlot()
+local function GetRangedSlotID()
 	local getSlotInfo = rawget(_G, "GetInventorySlotInfo")
 	if type(getSlotInfo) ~= "function" then
-		return false
+		return nil
 	end
 	for _, slotName in ipairs(RANGED_SLOT_NAMES) do
 		local ok, slotID = pcall(getSlotInfo, slotName)
 		if ok and type(slotID) == "number" then
-			return true
+			return slotID
 		end
 	end
-	return false
+	return nil
 end
 
 local function ComputeCaps()
@@ -205,6 +205,7 @@ local function ComputeCaps()
 		or WOW_PROJECT_ID == tbcProjectID or WOW_PROJECT_ID == wrathProjectID or WOW_PROJECT_ID == cataProjectID
 
 	local tooltipInfo = rawget(_G, "C_TooltipInfo")
+	local rangedSlotID = GetRangedSlotID()
 
 	local result = {
 		-- 游戏类型
@@ -219,9 +220,10 @@ local function ComputeCaps()
 		-- 宝石与插槽: 经典旧世与无限(60级上限的版本)都没有, 燃烧的远征之后的版本才有
 		HAS_ITEM_SOCKETS = not (isVanilla or isForever),
 
-		-- 远程/圣物栏(槽位 18): 正式服与熊猫人已移除, 经典旧世与无限仍在使用,
-		-- 平均装等的槽位分母要据此 +1
-		HAS_RANGED_SLOT = HasRangedSlot(),
+		-- 远程/圣物栏位: 正式服与熊猫人已移除, 经典旧世与无限仍在使用,
+		-- 平均装等的槽位分母要据此 +1; RANGED_SLOT_ID 为客户端实际槽位号
+		HAS_RANGED_SLOT = rangedSlotID ~= nil,
+		RANGED_SLOT_ID = rangedSlotID,
 
 		-- 三系天赋点 (无限服的专精要靠它推断): 客户端没有这项数据, 由实现了
 		-- GetTalentPointText 的版本模块通过 Compat.SetCapability 打开
