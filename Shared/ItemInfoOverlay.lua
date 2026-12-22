@@ -736,33 +736,6 @@ do
 
         return true
     end
-
-    -- 诊断命令: /iiobgn 输出 Baganator 按钮的挂钩与浮层状态
-    SLASH_IIOBGN1 = "/iiobgn"
-    SlashCmdList["IIOBGN"] = function()
-        local hookedCount, visible = 0, {}
-        for button in pairs(hooked) do
-            hookedCount = hookedCount + 1
-            if button:IsVisible() and #visible < 6 then
-                table.insert(visible, button)
-            end
-        end
-        print("|cffff8000[IIO-BGN]|r hooked buttons:", hookedCount, " visible samples:", #visible)
-        for i, button in ipairs(visible) do
-            local bgr = button.BGR
-            local overlay = button.ItemInfoOverlay
-            print(("|cffff8000[IIO-BGN]|r #%d link=%s guid=%s bag=%s slot=%s overlay=%s type=%s shown=%s"):format(
-                i,
-                (bgr and bgr.itemLink) and "Y" or "N",
-                (bgr and bgr.guid) and "Y" or "N",
-                tostring(button.GetBagID and button:GetBagID()),
-                tostring(button:GetID()),
-                tostring(overlay),
-                (type(overlay) == "table" and tostring(overlay.type)) or "-",
-                (type(overlay) == "table" and tostring(overlay:IsShown())) or "-"
-            ))
-        end
-    end
 end
 
 --------------------
