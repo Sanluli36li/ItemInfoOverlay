@@ -104,22 +104,7 @@ local function HandleItemLink(itemLink)
     end
 
     -- 绑定类型归一 (account/equip/wue): 没有提示数据的客户端 (熊猫人/经典旧世) 退回物品数据推断
-    local bondingKind
-    local bindingEnum = Enum.TooltipDataItemBinding
-    if bonding and bindingEnum then
-        if bonding == bindingEnum.Account
-            or bonding == bindingEnum.BnetAccount
-            or bonding == bindingEnum.BindToBnetAccount then
-            bondingKind = "account"
-        elseif bonding == bindingEnum.AccountUntilEquipped
-            or bonding == bindingEnum.BindToAccountUntilEquipped then
-            bondingKind = "wue"
-        elseif bonding == bindingEnum.BindOnEquip then
-            bondingKind = "equip"
-        end
-    elseif not bonding then
-        bondingKind = Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
-    end
+    local bondingKind = Utils.GetItemBindingKind(bonding, bindType, itemQuality)
 
     if sockets ~= "" then
         sockets = sockets.." "

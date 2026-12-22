@@ -172,19 +172,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
         end
 
         -- 绑定类型归一: 提示数据里是枚举, 没有 C_TooltipInfo 的客户端(熊猫人/经典旧世)退回物品数据
-        local bondingKind
-        local bindingEnum = Enum.TooltipDataItemBinding
-        if bonding and bindingEnum then
-            if bonding == bindingEnum.Account or bonding == bindingEnum.BindToBnetAccount then
-                bondingKind = "account"
-            elseif bonding == bindingEnum.AccountUntilEquipped or bonding == bindingEnum.BindToAccountUntilEquipped then
-                bondingKind = "wue"
-            elseif bonding == bindingEnum.BindOnEquip then
-                bondingKind = "equip"
-            end
-        elseif not bonding then
-            bondingKind = Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
-        end
+        local bondingKind = Utils.GetItemBindingKind(bonding, bindType, itemQuality)
 
         if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession then
             if itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then

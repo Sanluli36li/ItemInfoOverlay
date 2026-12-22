@@ -156,6 +156,31 @@ function Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
     end
 end
 
+-- 把提示行里的绑定枚举与物品数据回退统一归成 account/equip/wue:
+-- 正式服枚举在不同资料片改过命名, 这里兼容新旧别名; 没有提示数据的客户端退回物品数据推断
+function Utils.GetItemBindingKind(bonding, bindType, itemQuality)
+    if bonding then
+        local bindingEnum = Enum.TooltipDataItemBinding
+        if bindingEnum then
+            if bonding == bindingEnum.Account
+                or bonding == bindingEnum.BnetAccount
+                or bonding == bindingEnum.BindToBnetAccount
+            then
+                return "account"
+            elseif bonding == bindingEnum.AccountUntilEquipped
+                or bonding == bindingEnum.BindToAccountUntilEquipped
+            then
+                return "wue"
+            elseif bonding == bindingEnum.BindOnEquip then
+                return "equip"
+            end
+        end
+        return nil
+    end
+
+    return Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
+end
+
 --------------------
 --- 物品属性
 --------------------
