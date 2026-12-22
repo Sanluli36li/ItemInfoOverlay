@@ -10,6 +10,7 @@ local issecretvalue = issecretvalue or function() return false end
 local CONFIG_ENABLE = "enable"
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
 local CONFIG_TALENT = "talentPoints.enable"
+local CONFIG_SELF = "self.enable"
 
 -- 装等和天赋都是"长期有效": 有旧值就先把旧值显示上去, 过期只代表值得重新观察, 不清数据
 -- 下面两个有效期只决定"多久之后允许重扫", 与显示无关 (比如实但过时的数字更没用的是 N/A)
@@ -323,6 +324,29 @@ local function ShouldShowTalent()
     return IsTooltipEnabled() and Module:GetConfig(CONFIG_TALENT) and Compat.Caps.HAS_TALENT_POINTS
 end
 
+-- 自身信息直接读 API, 不经过观察与缓存
+local function GetSelfItemLevel()
+    if not GetAverageItemLevel then
+        return nil
+    end
+    local itemLevel = GetAverageItemLevel()
+    if itemLevel and not issecretvalue(itemLevel) and itemLevel > 0 then
+        return math.floor(itemLevel)
+    end
+end
+
+local function GetSelfTalentText(unit)
+    local GetTalentPointText = Utils.GetTalentPointText
+    if not GetTalentPointText then
+        return nil
+    end
+
+    local text = GetTalentPointText(unit)
+    if text and not issecretvalue(text) then
+        return text
+    end
+end
+
 -- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
 local function NeedsInspect(guid)
     if ShouldShowItemLevel() and not itemLevelCache:IsFresh(guid) then
@@ -425,7 +449,23 @@ local function OnUnitTooltipPostCall(tooltip, data)
     end
 
     local unit, guid = GetTooltipUnitInfo(tooltip)
-    if not guid or not unit or not UnitIsPlayer(unit) or UnitIsUnit("player", unit) then
+    if not guid or not unit or not UnitIsPlayer(unit) then
+        return
+    end
+
+    -- 自身信息是独立子选项, 未开启时保持原来的行为, 不处理自己的鼠标提示
+    local isSelf = UnitIsUnit("player", unit)
+    if isSelf then
+        if not Module:GetConfig(CONFIG_SELF) then
+            return
+        end
+
+        if showItemLevel then
+            AddStatLine(tooltip, STAT_AVERAGE_ITEM_LEVEL..":", GetSelfItemLevel() or "N/A")
+        end
+        if showTalent and HasTalentUnlocked(unit) then
+            AddStatLine(tooltip, (TALENTS or "Talents")..":", GetSelfTalentText(unit) or "N/A")
+        end
         return
     end
 

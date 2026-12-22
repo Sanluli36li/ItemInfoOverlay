@@ -139,6 +139,15 @@ local function BuildMainSettings()
                     isVisible = function ()
                         return requireTalentPoints()
                     end
+                },
+                {
+                    -- 显示自身信息
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["tooltip.self.title"],
+                    tooltip = L["tooltip.self.tooltip"],
+                    key = "tooltip.self.enable",
+                    default = false
                 }
             }
         },
