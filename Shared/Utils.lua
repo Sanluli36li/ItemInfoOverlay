@@ -21,6 +21,7 @@ Utils.EquipLocCanEnchant = {}
 
 -- 具体实现按领域拆分在 Shared/Utils/ 目录, 由 Shared/Utils.xml 依次加载:
 --   Item.lua      物品缓存、链接解析、属性、唯一性、附魔与护甲类型
+--   Talent.lua    各版本天赋树读取与主天赋/点数汇总
 --   ItemLevel.lua 物品等级解析、兜底与平均装等
 --   Color.lua     颜色转换与装等染色
 --   Frame.lua     框体覆盖层、设置预览与暴雪界面钩子

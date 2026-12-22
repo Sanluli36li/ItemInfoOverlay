@@ -3,7 +3,7 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Utils = ItemInfoOverlay:GetModule("utils")
 local Compat = ItemInfoOverlay.Compat
 
--- 本版本能读三系天赋树已用点数 (见下面的 GetTalentPointText), 天赋行与相关设置项据此开放
+-- 本版本能读三系天赋树已用点数, 由共享 Talent 模块汇总显示, 天赋行与相关设置项据此开放
 Compat.SetCapability("HAS_TALENT_POINTS", true)
 
 Utils.EquipLocCanEnchant = {
@@ -79,49 +79,5 @@ local function GetTalentTrees(unit)
     return trees
 end
 
-function Utils.GetSpecNameAndIcon(unit)
-    local trees = GetTalentTrees(unit)
-    if not trees then
-        return nil
-    end
-
-    local bestTree, bestSpent = nil, 0
-    for _, tree in ipairs(trees) do
-        if tree.spent > bestSpent then
-            bestTree, bestSpent = tree, tree.spent
-        end
-    end
-
-    -- 三系都没有点数 (新号 / 天赋数据未到) 时不算专精
-    if not bestTree then
-        return nil
-    end
-
-    return bestTree.name, bestTree.icon
-end
-
--- 主天赋与三系点数, 例如 "平衡(1/0/0)": 三个数字按树组顺序 (平衡/野性战斗/恢复)
--- 全为 0 时返回 nil, 让调用方知道天赋数据还没到
-function Utils.GetTalentPointText(unit)
-    local trees = GetTalentTrees(unit)
-    if not trees or #trees == 0 then
-        return nil
-    end
-
-    local spentTexts = {}
-    local total, bestTree, bestSpent = 0, nil, 0
-    for _, tree in ipairs(trees) do
-        spentTexts[#spentTexts + 1] = format("%d", tree.spent)
-        total = total + tree.spent
-        if tree.spent > bestSpent then
-            bestTree, bestSpent = tree, tree.spent
-        end
-    end
-
-    if total == 0 or not bestTree then
-        return nil
-    end
-
-    return format("%s(%s)", bestTree.name or "?", table.concat(spentTexts, "/"))
-end
+Utils.GetTalentTrees = GetTalentTrees
 
