@@ -111,25 +111,36 @@ local function BuildMainSettings()
             name = L["other.title"]
         },
         {
-            -- 鼠标提示装等
+            -- 鼠标提示信息
             controlType = CONTROL_TYPE.CHECKBOX,
             settingType = SETTING_TYPE.ADDON_VARIABLE,
-            name = L["tooltip.itemLevel.title"],
-            tooltip = L["tooltip.itemLevel.tooltip"],
-            key = "tooltip.itemLevel.enable",
-            default = true
-        },
-        {
-            -- 鼠标提示天赋信息
-            controlType = CONTROL_TYPE.CHECKBOX,
-            settingType = SETTING_TYPE.ADDON_VARIABLE,
-            name = L["tooltip.talentPoints.title"],
-            tooltip = L["tooltip.talentPoints.tooltip"],
-            key = "tooltip.talentPoints.enable",
+            name = L["tooltip.enable.title"],
+            tooltip = L["tooltip.enable.tooltip"],
+            key = "tooltip.enable",
             default = true,
-            isVisible = function ()
-                return requireTalentPoints()
-            end
+            subSettings = {
+                {
+                    -- 显示物品等级
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["tooltip.itemLevel.title"],
+                    tooltip = L["tooltip.itemLevel.tooltip"],
+                    key = "tooltip.itemLevel.enable",
+                    default = true
+                },
+                {
+                    -- 显示天赋信息
+                    controlType = CONTROL_TYPE.CHECKBOX,
+                    settingType = SETTING_TYPE.ADDON_VARIABLE,
+                    name = L["tooltip.talentPoints.title"],
+                    tooltip = L["tooltip.talentPoints.tooltip"],
+                    key = "tooltip.talentPoints.enable",
+                    default = true,
+                    isVisible = function ()
+                        return requireTalentPoints()
+                    end
+                }
+            }
         },
         {
             -- 聊天链接增强

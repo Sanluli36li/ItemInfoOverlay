@@ -7,6 +7,7 @@ local Compat = ItemInfoOverlay.Compat
 -- 正式服会用 secret 值包装单位信息, 读之前统一挡掉
 local issecretvalue = issecretvalue or function() return false end
 
+local CONFIG_ENABLE = "enable"
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
 local CONFIG_TALENT = "talentPoints.enable"
 
@@ -309,14 +310,22 @@ local function CanIssueInspect()
     return not (InspectFrame and InspectFrame:IsShown())
 end
 
+local function IsTooltipEnabled()
+    return Module:GetConfig(CONFIG_ENABLE)
+end
+
+local function ShouldShowItemLevel()
+    return IsTooltipEnabled() and Module:GetConfig(CONFIG_ITEM_LEVEL)
+end
+
 -- 天赋行是否显示: 开关打开, 且本版本能读天赋树 (Compat.Caps.HAS_TALENT_POINTS, 正式服为 false)
 local function ShouldShowTalent()
-    return Module:GetConfig(CONFIG_TALENT) and Compat.Caps.HAS_TALENT_POINTS
+    return IsTooltipEnabled() and Module:GetConfig(CONFIG_TALENT) and Compat.Caps.HAS_TALENT_POINTS
 end
 
 -- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
 local function NeedsInspect(guid)
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and not itemLevelCache:IsFresh(guid) then
+    if ShouldShowItemLevel() and not itemLevelCache:IsFresh(guid) then
         return true
     end
     return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not talentCache:IsFresh(guid)
@@ -409,7 +418,7 @@ local function OnUnitTooltipPostCall(tooltip, data)
     tooltip.iioLevelLine = nil
     tooltip.iioTalentLine = nil
 
-    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showItemLevel = ShouldShowItemLevel()
     local showTalent = ShouldShowTalent()
     if not showItemLevel and not showTalent then
         return
@@ -495,7 +504,7 @@ function Module:INSPECT_READY(guid)
     end
 
     -- 两个开关都关时不处理, 但也不清缓存: 重新打开后旧值还能先用上
-    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    local showItemLevel = ShouldShowItemLevel()
     local showTalent = ShouldShowTalent()
     if not showItemLevel and not showTalent then
         return
