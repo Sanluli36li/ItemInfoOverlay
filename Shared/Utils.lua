@@ -299,10 +299,19 @@ function Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 end
 
 -- 装等兜底: 部分客户端(如无限)的物品提示不显示物品等级, 提示里取不到时改从物品数据取
+-- 顺序: 具体物品位置的当前装等 -> 详细物品装等(计入升级/传家宝缩放) -> 物品基础信息兜底
 function Utils.GetItemLevelFallback(itemLink, itemLocation)
     local GetCurrentItemLevel = Compat.API.GetCurrentItemLevel
     if itemLocation and GetCurrentItemLevel then
         local ok, itemLevel = pcall(GetCurrentItemLevel, itemLocation)
+        if ok and itemLevel and itemLevel > 0 then
+            return itemLevel
+        end
+    end
+
+    local GetDetailedItemLevelInfo = Compat.API.GetDetailedItemLevelInfo
+    if itemLink and GetDetailedItemLevelInfo then
+        local ok, itemLevel = pcall(GetDetailedItemLevelInfo, itemLink)
         if ok and itemLevel and itemLevel > 0 then
             return itemLevel
         end

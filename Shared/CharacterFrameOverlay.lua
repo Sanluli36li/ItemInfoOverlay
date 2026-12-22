@@ -698,8 +698,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemFromUnitInventory(unit, sl
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
 
         if not itemLevel then
-            local GetDetailedItemLevelInfo = Compat.API.GetDetailedItemLevelInfo
-            itemLevel = GetDetailedItemLevelInfo and GetDetailedItemLevelInfo(itemLink)
+            itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
 
         self:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
