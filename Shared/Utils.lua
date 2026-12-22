@@ -3,6 +3,19 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Utils = ItemInfoOverlay:NewModule("utils")
 local Compat = ItemInfoOverlay.Compat
 
+-- 锚点顺序与设置里的锚点下拉索引一一对应
+Utils.POINTS = {
+    "TOPLEFT",
+    "TOP",
+    "TOPRIGHT",
+    "LEFT",
+    "CENTER",
+    "RIGHT",
+    "BOTTOMLEFT",
+    "BOTTOM",
+    "BOTTOMRIGHT"
+}
+
 --------------------
 --- 数据库
 --------------------

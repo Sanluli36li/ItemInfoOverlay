@@ -74,17 +74,7 @@ Module.HAS_PVP_ITEM_LEVEL = false
 -- 设置面板预览用的物品, 由版本文件填写 { id = ..., link = ... }
 Module.PREVIEW_ITEMS = nil
 
-local POINTS = {
-    "TOPLEFT",
-    "TOP",
-    "TOPRIGHT",
-    "LEFT",
-    "CENTER",
-    "RIGHT",
-    "BOTTOMLEFT",
-    "BOTTOM",
-    "BOTTOMRIGHT"
-}
+local POINTS = Utils.POINTS
 
 local POINTS_PVP_ITEM_LEVEL_ANCHOR_TO_ITEMLEVEL = {
     {"TOPLEFT", "BOTTOMLEFT", -1},

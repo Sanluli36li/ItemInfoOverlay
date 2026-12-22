@@ -54,17 +54,7 @@ local function IsButtonInFrame(button, frame)
     return false
 end
 
-local POINTS = {
-    "TOPLEFT",
-    "TOP",
-    "TOPRIGHT",
-    "LEFT",
-    "CENTER",
-    "RIGHT",
-    "BOTTOMLEFT",
-    "BOTTOM",
-    "BOTTOMRIGHT"
-}
+local POINTS = Utils.POINTS
 
 local POINTS_JUSTIFY_H = {
     "LEFT",
