@@ -808,312 +808,298 @@ function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
     end)
 end
 
-function IIOEquipmentSummaryFrameMixin:Refresh()
-    if not self:IsShown() then return end
-    if self.unit then
-        local name = GetDisplayUnitName(self.unit)
-        local level = UnitLevel(self.unit)
-        self.level = level
-        local className, classFilename = UnitClass(self.unit)
-        local GetClassColor = Compat.API.GetClassColor
-        local classColor = GetClassColor and GetClassColor(classFilename)
-
-        if classColor then
-            self:SetBackdropBorderColor(classColor:GetRGBA())
-            self.Title:SetTextColor(classColor:GetRGB())
-        end
-
-        self.Title:SetText(name)
-
-        -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
-        -- (该栏位由 Module.HAS_RANGED_SLOT 决定, 正式服没有, 所以直接看有没有这一栏)
-        if self.slots[RANGED_SLOT_ID] then
-            local rangedSlot = self.slots[RANGED_SLOT_ID]
-            local rangedSlotName = GetRangedSlotName(self.unit)
-            rangedSlot.slotName = rangedSlotName
-            rangedSlot.SlotName.Text:SetText(rangedSlotName)
-        end
-
-        local primaryStat
-        local totalStats = {}
-
-        local numItemSets = 0
-        local itemSets = {}
-        local itemSetsBonus = {}
-        local itemUnique = {}
-
-        -- 装等合计: 分子按"栏位"累加, 分母固定为栏位总数 (见函数末尾的除法)。
-        -- 暴雪平均装等规则: 空栏位按 0 计入, 不会因为少穿一件就把平均值抬上去;
-        -- 双手武器占两个栏位, 因此它的装等要算两份 (由下面 16/17 空槽的补位逻辑补第二份)
-        local totalItemLevel, totalPvpItemLevel = 0, 0
-        local hasEnchantNum, maxEnchantNum = 0, 0
-        local gemNum, socketNum = 0, 0
-
-        for i, entry in pairs(self.slots) do
-            local link = GetInventoryItemLink(self.unit, i)
-
-            if link then
-                RefreshOnItemLoad(self, link)
-
-                local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType, 
-                itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-                expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(link)
-
-                local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-                local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i)
-                local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-
-                if not itemLevel then
-                    itemLevel = Utils.GetItemLevelFallback(link)
+local function ParseTooltipItemFlags(tooltipInfo)
+    local hasEnchant = false
+    local socketCount = 0
+    local numItemSetBonus, maxItemSetBonus = 0, 0
+    if tooltipInfo then
+        for _, line in pairs(tooltipInfo.lines) do
+            if line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
+                hasEnchant = true
+            elseif line.type == Enum.TooltipDataLineType.GemSocket then
+                socketCount = socketCount + 1
+            elseif line.leftText and line.leftText:match(ITEM_SET_BONUS_PATTERN) then
+                if not line.leftText:match(ITEM_SET_BONUS_GRAY_PATTERN) then
+                    numItemSetBonus = numItemSetBonus + 1
                 end
-
-                if itemLevel then
-                    -- 每件装备在自己的栏位里只累加一次, 双手武器的第二份交给下面的补位逻辑
-                    totalItemLevel = totalItemLevel + itemLevel
-                    totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
-                end
-
-                -- 物品属性: 全部取 C_Item.GetItemStats (提示里的数值描述两端都不统一, 不解析)
-                local stats, pstat = Utils.GetItemStats(link)
-
-                if stats then
-                    for stat, value in pairs(stats) do
-                        totalStats[stat] = (totalStats[stat] or 0) + value
-                    end
-                end
-                -- 主要属性
-                if not primaryStat and pstat then
-                    primaryStat = pstat
-                end
-
-                -- 附魔和插槽数量检查
-                local canEnchant = Utils.ItemCanEnchant(itemLevel, itemEquipLoc)
-                local hasEnchant
-                local numItemSetBonus, maxItemSetBonus = 0, 0
-                if tooltipInfo then
-                    for i, line in pairs(tooltipInfo.lines) do
-                        if line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
-                            hasEnchant = true
-                        elseif line.type == Enum.TooltipDataLineType.GemSocket then
-                            socketNum = socketNum + 1
-                        elseif line.leftText:match(ITEM_SET_BONUS_PATTERN) then
-                            if not line.leftText:match(ITEM_SET_BONUS_GRAY_PATTERN) then
-                                numItemSetBonus = numItemSetBonus + 1
-                            end
-                            maxItemSetBonus = maxItemSetBonus + 1
-                        end
-                    end
-                end
-
-                if canEnchant then
-                    maxEnchantNum = maxEnchantNum + 1
-                    if hasEnchant then
-                        hasEnchantNum = hasEnchantNum + 1
-                    end
-                end
-
-                -- 宝石检查: 宝石 ID 按链接缓存, 不再逐孔位调用 C_Item.GetItemGemID
-                local gemIDs = Utils.GetItemGemIDs(link)
-                for j = 1, 3 do
-                    local gemID = gemIDs[j]
-
-                    if gemID then
-                        gemNum = gemNum + 1
-
-                        -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
-                        local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
-                        if IsItemDataCachedByID and not IsItemDataCachedByID(gemID) then
-                            self.loadingGems = self.loadingGems or {}
-                            if not self.loadingGems[gemID] then
-                                self.loadingGems[gemID] = true
-                                local gemItem = Item:CreateFromItemID(gemID)
-                                gemItem:ContinueOnItemLoad(function()
-                                    self.loadingGems[gemID] = nil
-                                    self:ScheduleDelayedRefresh()
-                                end)
-                            end
-                        end
-                    end
-                end
-
-                -- 套装物品
-                if Module:GetConfig(CONFIG_ITEM_SETS) then
-                    -- 套装物品
-                    if setID then
-                        if itemSets[setID] then
-                            itemSets[setID] = itemSets[setID] + 1
-                            itemSetsBonus[setID] = {numItemSetBonus, maxItemSetBonus}
-                        else
-                            itemSets[setID] = 1
-                            itemSetsBonus[setID] = {numItemSetBonus, maxItemSetBonus}
-                            numItemSets = numItemSets + 1
-                        end
-                    end
-                    -- 装备唯一物品
-                    local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = Utils.GetItemUniquenessByID(link)
-                    if Module:GetConfig(CONFIG_ITEM_SETS_UNIQUE) and isUnique and limitCategoryID then
-                        if limitCategoryCount > 1 then  -- 忽略仅能装备一件的装备唯一分类
-                            if itemUnique[limitCategoryID] then
-                                itemUnique[limitCategoryID][1] = itemUnique[limitCategoryID][1] + 1
-                            else
-                                itemUnique[limitCategoryID] = { 1, limitCategoryName, limitCategoryCount}
-                                numItemSets = numItemSets + 1
-                            end
-                        end
-                    end
-                end
-
-                if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 2 then
-                    -- 使用PvP物品等级
-                    entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-                elseif Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE) == 1 and currentItemLevel == pvpItemLevel then
-                    -- 随PvP状态动态调整
-                    entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-                else
-                    entry:SetItemFromUnitInventory(self.unit, i, link, itemLevel)
-                end
-
-            else
-                -- 主手/副手栏位 (16/17) 为空时: 双手武器和远程武器会独占这两个栏位,
-                -- 于是另一栏必定是空的, 去对侧栏位确认拿到的是一件"占两栏"的武器,
-                -- 再把它的装等补记一次 —— 暴雪的平均装等同样把双手武器按主手+副手两件计算,
-                -- 分母保持"栏位数"不变才能和游戏内的平均值对上
-                if i == 16 or i == 17 then
-                    link = GetInventoryItemLink(self.unit, i== 17 and 16 or 17)   -- 当前是副手就看主手, 反之亦然
-                    if link then
-                        RefreshOnItemLoad(self, link)
-
-                        local loc = select(9, Compat.API.GetItemInfo(link))
-                        if loc == "INVTYPE_2HWEAPON" or loc == "INVTYPE_RANGED" or loc == "INVTYPE_RANGEDRIGHT" then
-                            -- 装等取主手栏位(16)的提示数据: 当前槽是空的, 提示里没有可用数值
-                            local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-                            local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i == 17 and 16 or 17))
-
-                            -- 没有 C_TooltipInfo 的客户端(如熊猫人)从物品数据兜底
-                            itemLevel = itemLevel or Utils.GetItemLevelFallback(link)
-                            if itemLevel then
-                                -- 补上"另一只手"那一份
-                                totalItemLevel = totalItemLevel + itemLevel
-                                totalPvpItemLevel = totalPvpItemLevel + (pvpItemLevel or itemLevel)
-                            end
-                        end
-                    end
-                end
-                entry:Clear()
+                maxItemSetBonus = maxItemSetBonus + 1
             end
         end
-
-        -- 分母是栏位总数 (含空栏位, Forever 多一个圣物/远程栏就多一格):
-        -- 空栏位按 0 计入, 所以缺件会拉低平均值, 与暴雪的平均装等一致;
-        -- 双手武器在上面已补成两份, 分子正好对应"每栏一件"
-        -- 平均值统一走 Utils.GetUnitAverageItemLevel, 与鼠标提示/观察面板同一口径, 避免两处算法各算各的
-        local averageItemLevel = Utils.GetUnitAverageItemLevel(self.unit)
-        if not averageItemLevel then
-            averageItemLevel = totalItemLevel / #EQUIPMENT_SLOTS
-        end
-        self:RefreshItemLevelAndSpec(averageItemLevel, totalPvpItemLevel / #EQUIPMENT_SLOTS)
-
-        local text = ""
-
-        if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
-            text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
-            ENCHANTS, hasEnchantNum == maxEnchantNum and "ff00ff00" or "ffff0000", hasEnchantNum, maxEnchantNum)
-
-            if Compat.Caps.HAS_ITEM_SOCKETS then
-                local GetItemClassInfo = Compat.API.GetItemClassInfo
-                text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
-                GetItemClassInfo and GetItemClassInfo(3) or "", gemNum == socketNum and "ff00ff00" or "ffff0000", gemNum, socketNum)
-            end
-
-            text = text.."\n\n"
-        end
-
-        if numItemSets > 0 then
-            text = text..format("|cffffd200%s:|r\n", LOOT_JOURNAL_ITEM_SETS)
-
-            for id, num in pairs(itemSets) do
-                local setName = Compat.API.GetItemSetInfo(id)
-                -- 套装总件数只有正式服能查到 (C_LootJournal), 其余客户端只能显示已装备件数
-                local maxNum = 0
-                if Compat.Caps.HAS_ITEM_SET_TOTAL then
-                    maxNum = #Compat.API.GetItemSetItems(id)
-                end
-                local color = "ffffffff"
-                if itemSetsBonus[id] then
-                    if itemSetsBonus[id][1] == 0 then
-                        color = "ffff0000"
-                    elseif itemSetsBonus[id][1] == itemSetsBonus[id][2] then
-                        color = "ff00ff00"
-                    else
-                        color = "ffffff00"
-                    end
-                end
-
-                if setName then
-                    if maxNum > 0 then
-                        text = text..format("    %s (|c%s%d|r/%d)\n", setName, color, num, maxNum)
-                    else
-                        -- 怀旧服没有 C_LootJournal, 拿不到套装总件数, 只显示已装备件数
-                        text = text..format("    %s (|c%s%d|r)\n", setName, color, num)
-                    end
-                end
-            end
-
-            for id, data in pairs(itemUnique) do
-                local num = data[1]
-                local setName = data[2]
-                local maxNum = data[3]
-                if setName then
-                    text = text..format("    %s (%s)\n", setName, (maxNum and num.."/"..maxNum) or num)
-                end
-            end
-
-            text = text.."\n"
-        end
-
-        self.InfoText:SetText(text)
-
-        if Module:GetConfig(CONFIG_ITEM_STATS) then
-            local def = Module.STAT_DEF
-            -- 精通系数按专精取实时值或缓存(见 Flavors/Standard/Utils.lua),
-            -- 战斗中实时值为 secret 时改用缓存; 观察其他玩家时按目标专精查缓存
-            local masteryCoefficient, masteryCoefficientStale
-            if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
-                masteryCoefficient, masteryCoefficientStale = Utils.GetMasteryCoefficient(self.unit)
-            end
-            local ctx = {
-                level = level,
-                masteryCoefficient = masteryCoefficient,
-                masteryCoefficientStale = masteryCoefficientStale,
-            }
-            local text1, text2, text3 = BuildStatTexts(def, totalStats, primaryStat, ctx)
-
-            self.ItemStatsText1:SetText(text1)
-            self.ItemStatsText2:SetText(text2)
-            -- 无限没有装等-属性换算曲线, 百分比整列隐藏
-            self.ItemStatsText3:SetShown(def.percentColumn)
-            self.ItemStatsText3:SetText(def.percentColumn and text3 or "")
-            self.ItemStatsTips:Show()
-        else
-            self.ItemStatsText1:SetText()
-            self.ItemStatsText2:SetText()
-            self.ItemStatsText3:SetText()
-            self.ItemStatsText3:SetShown(true)
-            self.ItemStatsTips:Hide()
-        end
-
-        local height = 12
-            + self.Title:GetStringHeight()
-            + 10
-            + self.SubTitle:GetStringHeight()
-            + (self.slotNum * (Module:GetConfig(CONFIG_FONT_SIZE) + 2))
-            + 10
-            + self.InfoText:GetStringHeight()
-            + self.ItemStatsText1:GetStringHeight()
-            + 12
-
-        self:SetHeight(height)
     end
+    return hasEnchant, socketCount, numItemSetBonus, maxItemSetBonus
+end
+
+local function EnsureGemItemLoaded(frame, gemID)
+    local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
+    if not IsItemDataCachedByID or IsItemDataCachedByID(gemID) then
+        return
+    end
+
+    frame.loadingGems = frame.loadingGems or {}
+    if frame.loadingGems[gemID] then
+        return
+    end
+    frame.loadingGems[gemID] = true
+    local gemItem = Item:CreateFromItemID(gemID)
+    gemItem:ContinueOnItemLoad(function()
+        frame.loadingGems[gemID] = nil
+        frame:ScheduleDelayedRefresh()
+    end)
+end
+
+function IIOEquipmentSummaryFrameMixin:RefreshHeader()
+    local unit = self.unit
+    local name = GetDisplayUnitName(unit)
+    self.level = UnitLevel(unit)
+
+    local _, classFilename = UnitClass(unit)
+    local GetClassColor = Compat.API.GetClassColor
+    local classColor = GetClassColor and GetClassColor(classFilename)
+    if classColor then
+        self:SetBackdropBorderColor(classColor:GetRGBA())
+        self.Title:SetTextColor(classColor:GetRGB())
+    end
+    self.Title:SetText(name)
+
+    -- 远程/圣物栏的名称按角色区分, 空栏位时会作为占位文字显示在物品名称处
+    -- (该栏位由 Module.HAS_RANGED_SLOT 决定, 正式服没有, 所以直接看有没有这一栏)
+    if RANGED_SLOT_ID and self.slots[RANGED_SLOT_ID] then
+        local rangedSlot = self.slots[RANGED_SLOT_ID]
+        local rangedSlotName = GetRangedSlotName(unit)
+        rangedSlot.slotName = rangedSlotName
+        rangedSlot.SlotName.Text:SetText(rangedSlotName)
+    end
+end
+
+function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
+    local data = {
+        slotInfo = {},
+        totalStats = {},
+        numItemSets = 0,
+        itemSets = {},
+        itemSetsBonus = {},
+        itemUnique = {},
+        hasEnchantNum = 0,
+        maxEnchantNum = 0,
+        gemNum = 0,
+        socketNum = 0,
+    }
+
+    local showPvpStyle = Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE)
+    local includeSets = Module:GetConfig(CONFIG_ITEM_SETS)
+    local includeUnique = includeSets and Module:GetConfig(CONFIG_ITEM_SETS_UNIQUE)
+
+    for i, entry in pairs(self.slots) do
+        local link = GetInventoryItemLink(self.unit, i)
+        if link then
+            RefreshOnItemLoad(self, link)
+
+            local _, _, _, _, _, _, _, _, itemEquipLoc, _, _, _, _, _, _, setID = Compat.API.GetItemInfo(link)
+            local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+            local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i)
+            local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+            if not itemLevel then
+                itemLevel = Utils.GetItemLevelFallback(link)
+            end
+            if itemLevel then
+                data.slotInfo[i] = {
+                    itemLevel = itemLevel,
+                    pvpItemLevel = pvpItemLevel or itemLevel,
+                    isTwoHand = (i == 16 or i == 17) and Utils.IsTwoSlotWeapon(itemEquipLoc),
+                }
+            end
+
+            -- 物品属性: 全部取 C_Item.GetItemStats (提示里的数值描述两端都不统一, 不解析)
+            local stats, pstat = Utils.GetItemStats(link)
+            if stats then
+                for stat, value in pairs(stats) do
+                    data.totalStats[stat] = (data.totalStats[stat] or 0) + value
+                end
+            end
+            if not data.primaryStat and pstat then
+                data.primaryStat = pstat
+            end
+
+            local hasEnchant, socketCount, numItemSetBonus, maxItemSetBonus = ParseTooltipItemFlags(tooltipInfo)
+            data.socketNum = data.socketNum + socketCount
+
+            if Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
+                data.maxEnchantNum = data.maxEnchantNum + 1
+                if hasEnchant then
+                    data.hasEnchantNum = data.hasEnchantNum + 1
+                end
+            end
+
+            -- 宝石检查: 宝石 ID 按链接缓存, 不再逐孔位调用 C_Item.GetItemGemID
+            local gemIDs = Utils.GetItemGemIDs(link)
+            for j = 1, 3 do
+                local gemID = gemIDs[j]
+                if gemID then
+                    data.gemNum = data.gemNum + 1
+                    -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
+                    EnsureGemItemLoaded(self, gemID)
+                end
+            end
+
+            if includeSets then
+                if setID then
+                    if data.itemSets[setID] then
+                        data.itemSets[setID] = data.itemSets[setID] + 1
+                    else
+                        data.itemSets[setID] = 1
+                        data.numItemSets = data.numItemSets + 1
+                    end
+                    data.itemSetsBonus[setID] = { numItemSetBonus, maxItemSetBonus }
+                end
+
+                local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = Utils.GetItemUniquenessByID(link)
+                if includeUnique and isUnique and limitCategoryID and limitCategoryCount > 1 then
+                    if data.itemUnique[limitCategoryID] then
+                        data.itemUnique[limitCategoryID][1] = data.itemUnique[limitCategoryID][1] + 1
+                    else
+                        data.itemUnique[limitCategoryID] = { 1, limitCategoryName, limitCategoryCount }
+                        data.numItemSets = data.numItemSets + 1
+                    end
+                end
+            end
+
+            if Module.HAS_PVP_ITEM_LEVEL and showPvpStyle == 2 then
+                -- 使用 PvP 物品等级
+                entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
+            elseif Module.HAS_PVP_ITEM_LEVEL and showPvpStyle == 1 and currentItemLevel == pvpItemLevel then
+                -- 随 PvP 状态动态调整
+                entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
+            else
+                entry:SetItemFromUnitInventory(self.unit, i, link, itemLevel)
+            end
+        else
+            entry:Clear()
+        end
+    end
+
+    return data
+end
+
+local function BuildEquipmentInfoText(data)
+    local text = ""
+
+    if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
+        text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
+            ENCHANTS, data.hasEnchantNum == data.maxEnchantNum and "ff00ff00" or "ffff0000", data.hasEnchantNum, data.maxEnchantNum)
+
+        if Compat.Caps.HAS_ITEM_SOCKETS then
+            local GetItemClassInfo = Compat.API.GetItemClassInfo
+            text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
+                GetItemClassInfo and GetItemClassInfo(3) or "", data.gemNum == data.socketNum and "ff00ff00" or "ffff0000", data.gemNum, data.socketNum)
+        end
+
+        text = text.."\n\n"
+    end
+
+    if data.numItemSets > 0 then
+        text = text..format("|cffffd200%s:|r\n", LOOT_JOURNAL_ITEM_SETS)
+
+        for id, num in pairs(data.itemSets) do
+            local setName = Compat.API.GetItemSetInfo(id)
+            -- 套装总件数只有正式服能查到 (C_LootJournal), 其余客户端只能显示已装备件数
+            local maxNum = 0
+            if Compat.Caps.HAS_ITEM_SET_TOTAL then
+                maxNum = #Compat.API.GetItemSetItems(id)
+            end
+            local color = "ffffffff"
+            local bonuses = data.itemSetsBonus[id]
+            if bonuses then
+                if bonuses[1] == 0 then
+                    color = "ffff0000"
+                elseif bonuses[1] == bonuses[2] then
+                    color = "ff00ff00"
+                else
+                    color = "ffffff00"
+                end
+            end
+
+            if setName then
+                if maxNum > 0 then
+                    text = text..format("    %s (|c%s%d|r/%d)\n", setName, color, num, maxNum)
+                else
+                    -- 怀旧服没有 C_LootJournal, 拿不到套装总件数, 只显示已装备件数
+                    text = text..format("    %s (|c%s%d|r)\n", setName, color, num)
+                end
+            end
+        end
+
+        for id, unique in pairs(data.itemUnique) do
+            local num = unique[1]
+            local setName = unique[2]
+            local maxNum = unique[3]
+            if setName then
+                text = text..format("    %s (%s)\n", setName, (maxNum and num.."/"..maxNum) or num)
+            end
+        end
+
+        text = text.."\n"
+    end
+
+    return text
+end
+
+local function RefreshItemStats(frame, data)
+    if Module:GetConfig(CONFIG_ITEM_STATS) then
+        local def = Module.STAT_DEF
+        -- 精通系数按专精取实时值或缓存(见 Flavors/Standard/Utils.lua),
+        -- 战斗中实时值为 secret 时改用缓存; 观察其他玩家时按目标专精查缓存
+        local masteryCoefficient, masteryCoefficientStale
+        if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
+            masteryCoefficient, masteryCoefficientStale = Utils.GetMasteryCoefficient(frame.unit)
+        end
+        local ctx = {
+            level = frame.level,
+            masteryCoefficient = masteryCoefficient,
+            masteryCoefficientStale = masteryCoefficientStale,
+        }
+        local text1, text2, text3 = BuildStatTexts(def, data.totalStats, data.primaryStat, ctx)
+
+        frame.ItemStatsText1:SetText(text1)
+        frame.ItemStatsText2:SetText(text2)
+        -- 无限没有装等-属性换算曲线, 百分比整列隐藏
+        frame.ItemStatsText3:SetShown(def.percentColumn)
+        frame.ItemStatsText3:SetText(def.percentColumn and text3 or "")
+        frame.ItemStatsTips:Show()
+    else
+        frame.ItemStatsText1:SetText()
+        frame.ItemStatsText2:SetText()
+        frame.ItemStatsText3:SetText()
+        frame.ItemStatsText3:SetShown(true)
+        frame.ItemStatsTips:Hide()
+    end
+end
+
+local function RefreshHeight(frame)
+    local height = 12
+        + frame.Title:GetStringHeight()
+        + 10
+        + frame.SubTitle:GetStringHeight()
+        + (frame.slotNum * (Module:GetConfig(CONFIG_FONT_SIZE) + 2))
+        + 10
+        + frame.InfoText:GetStringHeight()
+        + frame.ItemStatsText1:GetStringHeight()
+        + 12
+
+    frame:SetHeight(height)
+end
+
+function IIOEquipmentSummaryFrameMixin:Refresh()
+    if not self:IsShown() or not self.unit then return end
+
+    self:RefreshHeader()
+    local data = self:CollectEquipmentData()
+    -- 普通与 PvP 平均装等由同一份槽位数据统一计算, 与鼠标提示/观察面板同一口径
+    local averageItemLevel, pvpAverageItemLevel = Utils.CalculateAverageItemLevel(data.slotInfo, self.unit)
+    self:RefreshItemLevelAndSpec(averageItemLevel, pvpAverageItemLevel)
+
+    self.InfoText:SetText(BuildEquipmentInfoText(data))
+    RefreshItemStats(self, data)
+    RefreshHeight(self)
 end
 
 function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel)

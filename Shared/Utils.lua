@@ -313,15 +313,113 @@ end
 -- 取数来源: 正式服/熊猫人能拿到接口值就直接用; 经典旧世/无限以槽位算法为准
 --   (无限服的观察接口返回的是按等级缩放后的"当前装等", 与物品数据不是一套, 且客户端不展示)
 local AVERAGE_ARMOR_SLOTS = { 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15 }
-local RANGED_SLOT = 18
 
-local function IsTwoHandWeapon(itemLink)
-    local GetItemInfo = Compat.API.GetItemInfo
-    if not GetItemInfo then
-        return false
+-- 占满主副手两个栏位的武器: 双手武器, 以及移除远程栏后放入主手的远程武器(如熊猫人)
+function Utils.IsTwoSlotWeapon(itemEquipLoc)
+    return itemEquipLoc == "INVTYPE_2HWEAPON"
+        or itemEquipLoc == "INVTYPE_RANGED"
+        or itemEquipLoc == "INVTYPE_RANGEDRIGHT"
+end
+
+local function GetSlotAverageLevel(slotInfo, usePvp)
+    if not slotInfo then
+        return 0
     end
-    local _, _, _, _, _, _, _, _, equipLoc = GetItemInfo(itemLink)
-    return equipLoc == "INVTYPE_2HWEAPON"
+    if usePvp then
+        return slotInfo.pvpItemLevel or slotInfo.itemLevel or 0
+    end
+    return slotInfo.itemLevel or 0
+end
+
+local function SumSlotAverage(slots, usePvp)
+    local total = 0
+    local slotCount = #AVERAGE_ARMOR_SLOTS + 2
+    for _, slot in ipairs(AVERAGE_ARMOR_SLOTS) do
+        total = total + GetSlotAverageLevel(slots[slot], usePvp)
+    end
+
+    local rangedSlotID = Utils.GetRangedSlotID()
+    if rangedSlotID then
+        total = total + GetSlotAverageLevel(slots[rangedSlotID], usePvp)
+        slotCount = slotCount + 1
+    end
+
+    local mainHandLevel = GetSlotAverageLevel(slots[16], usePvp)
+    local offHandLevel = GetSlotAverageLevel(slots[17], usePvp)
+    local hasTwoHand = (slots[16] and slots[16].isTwoHand) or (slots[17] and slots[17].isTwoHand)
+    if hasTwoHand then
+        -- 双手武器占满主副手两栏, 按较高的一件算两份
+        total = total + math.max(mainHandLevel, offHandLevel) * 2
+    else
+        total = total + mainHandLevel + offHandLevel
+    end
+
+    return total / slotCount
+end
+
+-- 由各槽位数据统一计算平均装等, 同时产出普通与 PvP 平均装等
+-- slots[slotID] = { itemLevel = 普通装等, pvpItemLevel = PvP 装等(可空), isTwoHand = 是否双手武器 }
+-- unit 传入时正式服/熊猫人优先使用客户端平均装等接口
+function Utils.CalculateAverageItemLevel(slots, unit)
+    slots = slots or {}
+
+    local averageItemLevel
+    if unit and (Compat.Caps.IS_STANDARD or Compat.Caps.IS_MISTS) then
+        local GetInspectItemLevel = Compat.API.GetInspectItemLevel
+        if GetInspectItemLevel then
+            local ok, itemLevel = pcall(GetInspectItemLevel, unit)
+            if ok and itemLevel and itemLevel > 0 then
+                averageItemLevel = itemLevel
+            end
+        end
+    end
+
+    return averageItemLevel or SumSlotAverage(slots, false), SumSlotAverage(slots, true)
+end
+
+local function ReadUnitSlotInfo(unit, slot)
+    local itemLink = GetInventoryItemLink(unit, slot)
+    if not itemLink then
+        return nil
+    end
+
+    local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+    local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot)
+    local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+    itemLevel = itemLevel or Utils.GetItemLevelFallback(itemLink)
+    if not itemLevel then
+        return nil
+    end
+
+    local slotInfo = {
+        itemLevel = itemLevel,
+        pvpItemLevel = pvpItemLevel or itemLevel,
+        isTwoHand = false,
+    }
+    if slot == 16 or slot == 17 then
+        local GetItemInfo = Compat.API.GetItemInfo
+        if GetItemInfo then
+            local equipLoc = select(9, GetItemInfo(itemLink))
+            slotInfo.isTwoHand = Utils.IsTwoSlotWeapon(equipLoc)
+        end
+    end
+    return slotInfo
+end
+
+local function CollectUnitSlotInfo(unit)
+    local slots = {}
+    for _, slot in ipairs(AVERAGE_ARMOR_SLOTS) do
+        slots[slot] = ReadUnitSlotInfo(unit, slot)
+    end
+
+    local rangedSlotID = Utils.GetRangedSlotID()
+    if rangedSlotID then
+        slots[rangedSlotID] = ReadUnitSlotInfo(unit, rangedSlotID)
+    end
+
+    slots[16] = ReadUnitSlotInfo(unit, 16)
+    slots[17] = ReadUnitSlotInfo(unit, 17)
+    return slots
 end
 
 function Utils.GetUnitAverageItemLevel(unit)
@@ -329,6 +427,7 @@ function Utils.GetUnitAverageItemLevel(unit)
         return nil
     end
 
+    -- 正式服/熊猫人接口可用时直接返回, 不扫描全部槽位 (调用方只需要普通平均装等)
     if Compat.Caps.IS_STANDARD or Compat.Caps.IS_MISTS then
         local GetInspectItemLevel = Compat.API.GetInspectItemLevel
         if GetInspectItemLevel then
@@ -339,41 +438,10 @@ function Utils.GetUnitAverageItemLevel(unit)
         end
     end
 
-    local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-    local function SlotLevel(slot)
-        local itemLink = GetInventoryItemLink(unit, slot)
-        if not itemLink then
-            return nil
-        end
-        local itemLevel = GetInventoryItemTooltipInfo and Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo(unit, slot))
-        return itemLevel or Utils.GetItemLevelFallback(itemLink)
-    end
-
-    local slotCount = #AVERAGE_ARMOR_SLOTS + 2
-    local total = 0
-    for _, slot in ipairs(AVERAGE_ARMOR_SLOTS) do
-        total = total + (SlotLevel(slot) or 0)
-    end
-
-    if Compat.Caps.HAS_RANGED_SLOT then
-        total = total + (SlotLevel(RANGED_SLOT) or 0)
-        slotCount = slotCount + 1
-    end
-
-    local mainHandLink, offHandLink = GetInventoryItemLink(unit, 16), GetInventoryItemLink(unit, 17)
-    local mainHandLevel = SlotLevel(16) or 0
-    local offHandLevel = SlotLevel(17) or 0
-
-    if (mainHandLink and IsTwoHandWeapon(mainHandLink)) or (offHandLink and IsTwoHandWeapon(offHandLink)) then
-        -- 双手武器占满主副手两栏, 按较高的一件算两份
-        total = total + math.max(mainHandLevel, offHandLevel) * 2
-    else
-        total = total + mainHandLevel + offHandLevel
-    end
-
+    local slots = CollectUnitSlotInfo(unit)
     -- 返回未取整的平均值: 装备总览按一位小数显示, 鼠标提示与观察面板按整数显示,
     -- 取整交给调用方, 免得两处显示被同一套舍入规则绑死
-    return total / slotCount
+    return (Utils.CalculateAverageItemLevel(slots))
 end
 
 -- 物品属性: 由各版本的属性接口提供 (正式服 C_Item.GetItemStats, 5.x 为全局 GetItemStats)
