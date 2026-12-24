@@ -169,12 +169,19 @@ local function GetFontStringWidth(fontString)
     if not fontString then
         return nil
     end
+
+    local width
     if fontString.GetUnboundedStringWidth then
-        return fontString:GetUnboundedStringWidth()
+        width = fontString:GetUnboundedStringWidth()
+    elseif fontString.GetStringWidth then
+        width = fontString:GetStringWidth()
     end
-    if fontString.GetStringWidth then
-        return fontString:GetStringWidth()
+
+    -- 正式服提示里带 secret 文本时, 测出来的宽度也会是 secret 值, 不能参与算术
+    if width == nil or issecretvalue(width) then
+        return nil
     end
+    return width
 end
 
 -- SetMinimumWidth 会一直留在复用的 tooltip 上, 所以记录原值并在清空/隐藏时还原
@@ -184,8 +191,11 @@ local function RestoreTooltipMinWidth(tooltip)
         return
     end
 
-    if tooltip.SetMinimumWidth and tooltip.GetMinimumWidth and tooltip:GetMinimumWidth() == applied then
-        tooltip:SetMinimumWidth(tooltip.iioBaseMinWidth or 0)
+    if tooltip.SetMinimumWidth and tooltip.GetMinimumWidth then
+        local current = tooltip:GetMinimumWidth()
+        if current ~= nil and not issecretvalue(current) and current == applied then
+            tooltip:SetMinimumWidth(tooltip.iioBaseMinWidth or 0)
+        end
     end
     tooltip.iioAppliedMinWidth = nil
     tooltip.iioBaseMinWidth = nil
@@ -202,8 +212,14 @@ local function FitTooltipDoubleLine(tooltip, left, right)
         return
     end
 
+    local current = tooltip:GetMinimumWidth()
+    if current == nil then
+        current = 0
+    elseif issecretvalue(current) then
+        return
+    end
+
     local required = math.ceil(leftWidth + rightWidth) + DOUBLE_LINE_HORIZONTAL_PADDING
-    local current = tooltip:GetMinimumWidth() or 0
     if current >= required then
         return
     end
