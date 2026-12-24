@@ -5,7 +5,7 @@ local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 -- 观察对象的装备先到、天赋数据后到, 收到 INSPECT_READY 后重算一次
 Module.REFRESH_ON_INSPECT_READY = true
 
--- 属性行沿用无限服那一套: 力量/敏捷/智力 + 耐力/精神 + 法术强度/法术治疗/攻击强度
+-- 属性行沿用无限服那一套: 力量/敏捷/智力 + 耐力/精神 + 法术强度(或法术伤害/法术治疗) + 攻击强度
 --                             + 命中/爆击/急速/精准/破甲 + 防御等级/躲闪/招架/韧性
 --                             + 每5秒回蓝 + 五系抗性
 -- 巫妖王之怒没有的属性值恒为 0, optional 行会自动省略
@@ -18,8 +18,8 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
         { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
-        { key = "ITEM_MOD_SPELL_POWER_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_SPELL_HEALING_DONE_SHORT", color = "ff00ff00", optional = true },
+        -- 法强计入法伤/法疗: 两者相等合并为法术强度, 不等分别显示 (见 Shared/EquipmentSummary.lua)
+        { spellStats = true, color = "ff00ff00" },
         { key = "ITEM_MOD_ATTACK_POWER_SHORT", color = "ff00ff00", optional = true },
         -- 输出向副属性
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },

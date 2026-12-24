@@ -8,7 +8,7 @@ Module.REFRESH_ON_INSPECT_READY = true
 
 -- 18 号远程/圣物栏位由基础文件按客户端是否登记该栏位来补, 这里不再追加
 
--- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度/法术治疗/攻击强度
+-- 属性: 力量/敏捷/智力 + 耐力/精神 + 法术强度(或法术伤害/法术治疗) + 攻击强度
 --       + 命中/爆击/破甲 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性
 Module.STAT_DEF = {
     percentColumn = false,
@@ -19,8 +19,8 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_INTELLECT_SHORT", color = "ffffffff", optional = true },
         { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
         { key = "ITEM_MOD_SPIRIT_SHORT", color = "ffffffff", optional = true },
-        { key = "ITEM_MOD_SPELL_POWER_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_SPELL_HEALING_DONE_SHORT", color = "ff00ff00", optional = true },
+        -- 法强计入法伤/法疗: 两者相等合并为法术强度, 不等分别显示 (见 Shared/EquipmentSummary.lua)
+        { spellStats = true, color = "ff00ff00" },
         { key = "ITEM_MOD_ATTACK_POWER_SHORT", color = "ff00ff00", optional = true },
         -- 输出向副属性
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },

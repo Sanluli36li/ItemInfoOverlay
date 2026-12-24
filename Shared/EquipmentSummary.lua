@@ -72,6 +72,44 @@ Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, �
 Module.ANCHOR_TO_SIDE_TABS = false         -- 面板右侧有竖排标签栏, 需要避开
 Module.REFRESH_ON_INSPECT_READY = false    -- 观察对象的专精数据晚于装备到达, 需要收到 INSPECT_READY 后重算
 
+-- 经典系法术属性: 法术强度同时计入法术伤害与法术治疗
+-- 两者相等时合并显示为法术强度(取共同值), 不等时分别显示; 数值为 0 的行省略
+local SPELL_POWER_KEY = "ITEM_MOD_SPELL_POWER_SHORT"
+local SPELL_DAMAGE_KEY = "ITEM_MOD_SPELL_DAMAGE_DONE_SHORT"
+local SPELL_HEALING_KEY = "ITEM_MOD_SPELL_HEALING_DONE_SHORT"
+
+local function AppendSpellStatRows(rows, totalStats, color)
+    local spellPower = totalStats[SPELL_POWER_KEY] or 0
+    local spellDamage = (totalStats[SPELL_DAMAGE_KEY] or 0) + spellPower
+    local spellHealing = (totalStats[SPELL_HEALING_KEY] or 0) + spellPower
+
+    if spellDamage == spellHealing then
+        if spellDamage > 0 then
+            rows[#rows + 1] = {
+                label = Utils.GetStatLabel(SPELL_POWER_KEY),
+                value = spellDamage,
+                color = color,
+            }
+        end
+        return
+    end
+
+    if spellDamage > 0 then
+        rows[#rows + 1] = {
+            label = Utils.GetStatLabel(SPELL_DAMAGE_KEY),
+            value = spellDamage,
+            color = color,
+        }
+    end
+    if spellHealing > 0 then
+        rows[#rows + 1] = {
+            label = Utils.GetStatLabel(SPELL_HEALING_KEY),
+            value = spellHealing,
+            color = color,
+        }
+    end
+end
+
 -- 三列(标签/数值/百分比)必须逐行同步生成: 三个 FontString 是底部对齐的,
 -- 行数一致才能对得上, 所以没有百分比的行走空行
 local function BuildStatTexts(def, totalStats, primaryStat, ctx)
@@ -79,30 +117,43 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
     local values = { "" }
     local percents = { "" }
 
-    for _, row in ipairs(def.rows) do
-        local key = row.primary and primaryStat or row.key
-        local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and Utils.GetStatLabel(key))
-        if label then
-            local value = totalStats[key] or 0
-            if not row.optional or value > 0 then
-                labels[#labels + 1] = "    "..label..": "
-                values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
+    local function appendRow(label, row, value, percentText)
+        labels[#labels + 1] = "    "..label..": "
+        values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
+        percents[#percents + 1] = percentText or ""
+    end
 
-                -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Standard/Utils.lua)
-                local percentText = ""
-                if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
-                    -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
-                    local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
-                    if bonus and not issecretvalue(bonus) then
-                        -- 标色优先级: 被递减 → 黄; 否则用该行指定色 (如三属性的蓝) → 绿
-                        local color = (bonus2 and not issecretvalue(bonus2) and "ffffff00") or row.pctColor or "ff00ff00"
-                        local pctText = row.pctFormat(bonus, ctx)
-                        if pctText and not issecretvalue(pctText) then
-                            percentText = format(" |c%s%s|r", color, pctText)
+    for _, row in ipairs(def.rows) do
+        if row.spellStats then
+            local spellRows = {}
+            AppendSpellStatRows(spellRows, totalStats, row.color)
+            for _, spellRow in ipairs(spellRows) do
+                if spellRow.label then
+                    appendRow(spellRow.label, spellRow, spellRow.value)
+                end
+            end
+        else
+            local key = row.primary and primaryStat or row.key
+            local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and Utils.GetStatLabel(key))
+            if label then
+                local value = totalStats[key] or 0
+                if not row.optional or value > 0 then
+                    -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Standard/Utils.lua)
+                    local percentText = ""
+                    if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
+                        -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
+                        local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
+                        if bonus and not issecretvalue(bonus) then
+                            -- 标色优先级: 被递减 → 黄; 否则用该行指定色 (如三属性的蓝) → 绿
+                            local color = (bonus2 and not issecretvalue(bonus2) and "ffffff00") or row.pctColor or "ff00ff00"
+                            local pctText = row.pctFormat(bonus, ctx)
+                            if pctText and not issecretvalue(pctText) then
+                                percentText = format(" |c%s%s|r", color, pctText)
+                            end
                         end
                     end
+                    appendRow(label, row, value, percentText)
                 end
-                percents[#percents + 1] = percentText
             end
         end
     end
