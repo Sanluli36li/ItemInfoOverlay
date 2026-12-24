@@ -3,6 +3,8 @@ local ADDON_NAME, ItemInfoOverlay = ...
 local Utils = ItemInfoOverlay:GetModule("utils")
 local Compat = ItemInfoOverlay.Compat
 
+local issecretvalue = issecretvalue or function() return false end
+
 --------------------
 --- 鼠标提示信息解析
 --------------------
@@ -31,7 +33,7 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     local GetCurrentItemLevel = Compat.API.GetCurrentItemLevel
     if itemLocation and GetCurrentItemLevel then
         local ok, itemLevel = pcall(GetCurrentItemLevel, itemLocation)
-        if ok and itemLevel and itemLevel > 0 then
+        if ok and type(itemLevel) == "number" and not issecretvalue(itemLevel) and itemLevel > 0 then
             return itemLevel
         end
     end
@@ -39,7 +41,7 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     local GetDetailedItemLevelInfo = Compat.API.GetDetailedItemLevelInfo
     if itemLink and GetDetailedItemLevelInfo then
         local ok, itemLevel = pcall(GetDetailedItemLevelInfo, itemLink)
-        if ok and itemLevel and itemLevel > 0 then
+        if ok and type(itemLevel) == "number" and not issecretvalue(itemLevel) and itemLevel > 0 then
             return itemLevel
         end
     end
@@ -47,7 +49,7 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
     local GetItemInfo = Compat.API.GetItemInfo
     if itemLink and GetItemInfo then
         local _, _, _, itemLevel = GetItemInfo(itemLink)
-        if itemLevel and itemLevel > 0 then
+        if type(itemLevel) == "number" and not issecretvalue(itemLevel) and itemLevel > 0 then
             return itemLevel
         end
     end
@@ -143,9 +145,14 @@ local function ReadUnitSlotInfo(unit, slot)
         return nil
     end
 
-    local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-    local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot)
-    local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+    local itemLevel, pvpItemLevel
+    -- 无限服有 C_TooltipInfo 但物品提示不显示装等行, 直接走物品数据, 不为装等构造完整提示数据
+    if Compat.Caps.HAS_TOOLTIP_ITEM_LEVEL then
+        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+        local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot)
+        local level, _, pvp = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+        itemLevel, pvpItemLevel = level, pvp
+    end
     itemLevel = itemLevel or Utils.GetItemLevelFallback(itemLink)
     if not itemLevel then
         return nil

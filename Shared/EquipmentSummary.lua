@@ -526,10 +526,12 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
     if itemLink then
 
-        local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-        itemLevel = itemLevel or Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot))
+        if not itemLevel and Compat.Caps.HAS_TOOLTIP_ITEM_LEVEL then
+            local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
+            itemLevel = Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot))
+        end
         if not itemLevel then
-            -- 怀旧服没有 C_TooltipInfo, 装等走物品数据兜底
+            -- 无限服提示里没有装等行, 怀旧服没有 C_TooltipInfo, 一律走物品数据兜底
             itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
 

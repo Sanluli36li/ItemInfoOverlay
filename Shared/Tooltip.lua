@@ -94,6 +94,8 @@ local pendingGuid, pendingTime
 
 -- 正在反复取样、等观察数据到齐的目标: 这期间提示行保持 "...", 不显示半截数据算出来的值
 local samplingGuid = {}
+-- 每个 guid 当前取样循环的代际号: 同一目标重复收到 INSPECT_READY 时, 新循环顶替旧循环
+local samplingGeneration = {}
 
 -- 每次悬停递增, 用来作废"鼠标已经移走"的延迟请求
 local dwellSerial = 0
@@ -657,13 +659,25 @@ function Module:INSPECT_READY(guid)
     -- (提示行按整数显示, 取整只在这里做)
     local attempts, bestLevel = 0, nil
     local lastLinkCount, sameCount = -1, 0
+    local generation
+
+    local function IsCurrentSampling()
+        return generation ~= nil and samplingGeneration[guid] == generation
+    end
 
     local function FinishSampling()
+        if not IsCurrentSampling() then
+            return
+        end
+        samplingGeneration[guid] = nil
         samplingGuid[guid] = nil
         RefreshTooltipsForGuid(guid)
     end
 
     local function SampleItemLevel()
+        if not IsCurrentSampling() then
+            return
+        end
         attempts = attempts + 1
         -- 正式服会用 secret 值包装 UnitGUID 的返回值, 直接和 guid 比较会报错;
         -- 拿到 secret 值时无法确认目标是否换人, 只能继续取样等本轮结束
@@ -707,9 +721,14 @@ function Module:INSPECT_READY(guid)
     if showItemLevel then
         local directItemLevel = GetDirectInspectItemLevel(unit)
         if directItemLevel then
+            -- 直接拿到完整装等时, 若之前还有没跑完的取样循环, 一并作废
+            samplingGeneration[guid] = nil
+            samplingGuid[guid] = nil
             itemLevelCache:Store(guid, math.floor(directItemLevel))
             RefreshTooltipsForGuid(guid)
         else
+            generation = (samplingGeneration[guid] or 0) + 1
+            samplingGeneration[guid] = generation
             samplingGuid[guid] = true
             RefreshTooltipsForGuid(guid)
             SampleItemLevel()

@@ -232,6 +232,9 @@ local function ComputeCaps()
 
 		-- 数据来源
 		HAS_TOOLTIP_INFO = type(tooltipInfo) == "table" and type(tooltipInfo.GetInventoryItem) == "function",
+		-- 物品提示是否带物品等级行: 只有正式服按提示取装等 (无限服提示里没有装等行,
+		-- 怀旧各版本也没有 C_TooltipInfo)
+		HAS_TOOLTIP_ITEM_LEVEL = isStandard,
 		HAS_ITEM_STATS = Resolve("GetItemStats") ~= nil,
 		HAS_ITEM_SET_TOTAL = Resolve("GetItemSetItems") ~= nil,
 
