@@ -821,6 +821,36 @@ if type(SetItemButtonTexture) == "function" then
     hooksecurefunc("SetItemButtonTexture", ReleaseOverlayOnEmptySlot)
 end
 
+-- 专业装备槽提前创建兼容:
+-- 声明了 ## Dependencies: Blizzard_Professions 的插件会让专业 UI 早于本插件加载,
+-- 此时专业装备槽已经拷贝了未挂钩的 ItemButtonMixin 方法, 之后刷新不会进入上面的钩子.
+-- 重新 Mixin 覆盖旧方法拷贝并刷新一次, 让浮层钩子重新生效
+local function RefreshProfessionGearSlotOverlays()
+    if InCombatLockdown() then
+        return
+    end
+
+    local page = _G.ProfessionsFrame and _G.ProfessionsFrame.CraftingPage
+    local slots = page and page.InventorySlots
+    if not slots or not ItemButtonMixin then
+        return
+    end
+
+    for _, slot in ipairs(slots) do
+        if slot then
+            Mixin(slot, ItemButtonMixin)
+            if type(PaperDollItemSlotButton_Update) == "function" then
+                PaperDollItemSlotButton_Update(slot)
+            end
+        end
+    end
+end
+
+function Module:TRADE_SKILL_SHOW()
+    RefreshProfessionGearSlotOverlays()
+end
+Module:RegisterEvent("TRADE_SKILL_SHOW")
+
 -- 背包
 do
     local function ContainerFrameUpdateItems(frame)
@@ -1075,6 +1105,9 @@ function Module:RefreshLootOverlays()
 end
 
 function Module:AfterLogin()
+    -- 提前加载的 Blizzard_Professions 会让专业装备槽在本插件挂钩前创建
+    RefreshProfessionGearSlotOverlays()
+
     if Baganator then
         -- Baganator 背包/银行
         BaganatorButtons.Register()
