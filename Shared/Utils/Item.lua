@@ -287,7 +287,9 @@ function Utils.GetItemUniquenessByID(itemInfo)
     end
 
     local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
-    return GetItemUniquenessByID and GetItemUniquenessByID(itemInfo)
+    if GetItemUniquenessByID then
+        return GetItemUniquenessByID(itemInfo)
+    end
 end
 
 -- 预载入装备唯一信息名称, 由 AfterLogin 调用
