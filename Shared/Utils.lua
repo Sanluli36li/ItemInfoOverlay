@@ -37,18 +37,12 @@ function Utils:AfterLogin()
     -- 预载入装备唯一信息名称
     Utils.PreloadUniquenessInfo()
 
-    -- 换装/学习玩具时使对应缓存失效
     self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
-    self:RegisterEvent("NEW_TOY_ADDED")
 end
 
 function Utils:PLAYER_EQUIPMENT_CHANGED()
     -- 换装会影响平均装等(低装等染色基准)与升级信息
     Utils.InvalidateItemCaches()
-end
-
-function Utils:NEW_TOY_ADDED()
-    Utils.InvalidateToyCaches()
 end
 
 function Utils:PLAYER_LEVEL_CHANGED()

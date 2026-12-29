@@ -1152,3 +1152,34 @@ function Module:NEW_RECIPE_LEARNED()
     renderVersion = renderVersion + 1
 end
 Module:RegisterEvent("NEW_RECIPE_LEARNED")
+
+-- 先清掉玩具查询缓存, 再刷新同一玩具的浮层, 避免等到下次背包更新才变色
+function Module:NEW_TOY_ADDED(itemID)
+    Utils.InvalidateToyCaches()
+    if not itemID then
+        renderVersion = renderVersion + 1
+        return
+    end
+
+    local itemToken = "|Hitem:"..itemID..":"
+    local refreshGroupLoot = false
+    for overlay in pool:EnumerateActive() do
+        if overlay.renderedLink and overlay.renderedLink:find(itemToken, 1, true) then
+            overlay.renderedVersion = nil
+            if overlay:IsVisible() then
+                if overlay.type == "GroupLootFrame" then
+                    refreshGroupLoot = true
+                else
+                    overlay:Refresh()
+                end
+            end
+        end
+    end
+    -- 团队拾取直接调用 SetItemData, 没有保存可供 Refresh 使用的物品位置或链接
+    if refreshGroupLoot then
+        self:RefreshGroupLootOverlays()
+    end
+end
+if Compat.API.GetToyInfo then
+    Module:RegisterEvent("NEW_TOY_ADDED")
+end
