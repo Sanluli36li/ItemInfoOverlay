@@ -31,7 +31,7 @@ local CHARACTER_PREFIX = "Character"
 local INSPECT_PREFIX = "Inspect"
 local SLOT_SUFFIX = "Slot"
 
-local ENCHANT_PATTERN = ENCHANTED_TOOLTIP_LINE:gsub("%%s", "(.*)")
+local ENCHANT_PATTERN = ENCHANTED_TOOLTIP_LINE and ENCHANTED_TOOLTIP_LINE:gsub("%%s", "(.*)")
 local ENCHANT_QUALITY_PATTERN = "(.*)|A:([^:|]+):[%d:]+|a"
 
 local EQUIPMENT_SLOTS = {
@@ -405,91 +405,118 @@ local function SetAddSocketItem(overlay, socketIcon, itemLink, info)
     end)
 end
 
--- 把宝石图标落到孔位上 (宝石数据已就绪时调用)
--- 拿不到宝石数据时 (如无限) 按空插槽样式处理
+local PRISMATIC_SOCKET = "Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic"
+
+local function ShowSocketIcon(socketIcon, texture)
+    socketIcon:SetNormalTexture(texture)
+    socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
+    socketIcon:SetAlpha(1)
+    socketIcon.Quality:Hide()
+    socketIcon:Show()
+end
+
 local function ApplyGemIcon(socketIcon, itemLink, socketIndex, gemID)
     local GetItemGem = Compat.API.GetItemGem
     local gemLink = GetItemGem and select(2, GetItemGem(itemLink, socketIndex))
-    local GetItemInfo = Compat.API.GetItemInfo
-    local gemIcon = gemLink and GetItemInfo and select(10, GetItemInfo(gemLink))
+    local _, link, _, _, _, _, _, _, _, icon = Compat.API.GetItemInfo(gemLink or gemID)
+    if not icon then
+        return false
+    end
 
-    if not gemIcon then
-        -- 当前版本没有宝石数据 (如无限), 保持空插槽样式
-        socketIcon.gemLink = nil
-        socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
-        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-        socketIcon:SetAlpha(1)
-        socketIcon:Show()
-        socketIcon.Quality:Hide()
+    ShowSocketIcon(socketIcon, icon)
+    socketIcon.gemLink = gemLink or link
+    local GetQuality = Compat.API.GetItemReagentQualityInfo
+    local quality = GetQuality and GetQuality(gemID)
+    if quality and quality.icon then
+        socketIcon.Quality:SetText("|A:"..quality.icon..":16:16|a")
+        socketIcon.Quality:Show()
+    end
+    return true
+end
+
+local function SetGemIcon(overlay, socketIcon, itemLink, index, gemID, line)
+    local IsCached = Compat.API.IsItemDataCachedByID
+    if (not IsCached or IsCached(gemID)) and ApplyGemIcon(socketIcon, itemLink, index, gemID) then
         return
     end
 
-    local professionQuality
-    local GetItemReagentQualityInfo = Compat.API.GetItemReagentQualityInfo
-    if GetItemReagentQualityInfo then
-        professionQuality = GetItemReagentQualityInfo(gemID)
+    ShowSocketIcon(socketIcon, line and line.gemIcon or PRISMATIC_SOCKET)
+    if not (Item and Item.CreateFromItemID) then
+        return
+    end
+    local gemItem = Item:CreateFromItemID(gemID)
+    gemItem:ContinueOnItemLoad(function()
+        -- 等待期间可能已换装或关闭插槽显示
+        if overlay.currentItemLink == itemLink and socketIcon.gemID == gemID then
+            ApplyGemIcon(socketIcon, itemLink, index, gemID)
+        end
+    end)
+end
+
+local function UpdateSockets(overlay, info, itemLevel, itemLink, pvpItemLevel)
+    local gemIDs = info.gemIDs
+    local maxSockets, addSocketItemInfo = 0
+    if gemIDs and Compat.Caps.HAS_SOCKET_PUNCH and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET_DISPLAY_MAX_SOCKETS) then
+        maxSockets, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
     end
 
-    socketIcon:SetNormalTexture(gemIcon)
-    socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-    socketIcon:SetAlpha(1)
+    for i = 1, 3 do
+        local icon = overlay["GemSocket"..i]
+        local gemID = gemIDs and gemIDs[i]
+        local line = info.socketLines and info.socketLines[i]
 
-    -- 悬停提示由 SocketIconOnEnter 统一处理, 这里只更新状态
-    socketIcon.gemLink = gemLink
+        -- 每次刷新先清掉上一个物品留下的悬停数据
+        icon.gemID, icon.gemLink, icon.socketText = gemID, nil, nil
+        icon.socketMaxSockets, icon.addSocketItemInfo, icon.addSocketItemLink = nil, nil, nil
 
-    if professionQuality then
-        socketIcon.Quality:SetText("|A:"..professionQuality.icon..":16:16|a")
-        socketIcon.Quality:Show()
-    else
-        socketIcon.Quality:Hide()
+        if gemID then
+            SetGemIcon(overlay, icon, itemLink, i, gemID, line)
+        elseif gemIDs and (line or i <= (info.socketCount or 0)) then
+            local texture = line and line.gemIcon
+            if not texture and line and line.socketType then
+                texture = "Interface\\ItemSocketingFrame\\UI-EmptySocket-"..line.socketType
+                icon.socketText = line.leftText
+            end
+            ShowSocketIcon(icon, texture or PRISMATIC_SOCKET)
+        elseif i <= maxSockets then
+            icon.socketMaxSockets = true
+            if addSocketItemInfo then
+                SetAddSocketItem(overlay, icon, itemLink, addSocketItemInfo)
+            end
+            ShowSocketIcon(icon, PRISMATIC_SOCKET)
+            icon:GetNormalTexture():SetVertexColor(1, 0, 0)
+            icon:SetAlpha(0.75)
+        else
+            icon:Hide()
+        end
     end
+end
 
-    socketIcon:Show()
+local function GetEnchantDisplay(info)
+    if not info.hasEnchant then
+        return
+    end
+    local enchant = info.enchantText and ENCHANT_PATTERN and info.enchantText:match(ENCHANT_PATTERN)
+    if enchant then
+        local name, quality = enchant:match(ENCHANT_QUALITY_PATTERN)
+        name = name or enchant:gsub("|A:[^|]*|a", "")
+        name = name:gsub(".+ %- ", ""):gsub("[ +]", "")
+        if name ~= "" then
+            return name, quality
+        end
+    end
+    return "|cff00ff00"..L["characterFrame.enchant.enchanted"].."|r"
 end
 
 function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, tooltipInfo, pvpItemLevel)
     self.currentItemLink = itemLink
-
-    local itemName, _, itemQuality, _, itemMinLevel, itemType, itemSubType,
-    itemStackCount, itemEquipLoc, itemTexture, sellPrice, classID, subclassID, bindType,
-    expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
-
-    local itemEnchant, itemEnchantQuality
-    local itemGemSocketCount = 0
-    local itemGemSockets = {}
-    local itemGemSocketsText = {}
-    if tooltipInfo then
-        for i, line in pairs(tooltipInfo.lines) do
-            local text = line.leftText
-
-            if line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
-                -- 附魔
-                local enchant = string.match(text, ENCHANT_PATTERN)
-                if enchant then
-                    if string.find(enchant, "|A:") then
-                        local enchantName, enchantQuality = string.match(enchant, ENCHANT_QUALITY_PATTERN)
-                        if enchantName then
-                            itemEnchant, itemEnchantQuality = enchantName, enchantQuality
-                        else
-                            -- 图标格式无法识别时去掉图标转义, 至少显示附魔名称
-                            itemEnchant = enchant:gsub("|A:[^|]*|a", "")
-                        end
-                    else
-                        itemEnchant = enchant
-                    end
-
-                    itemEnchant = itemEnchant:gsub(".+ %- ", ""):gsub("[ \\+]", "") -- 移除附魔前缀、空格
-                end
-            elseif line.type == Enum.TooltipDataLineType.GemSocket then
-                -- 宝石
-                itemGemSocketCount = itemGemSocketCount + 1
-                if line.socketType then
-                    itemGemSockets[itemGemSocketCount] = string.format("Interface\\ItemSocketingFrame\\UI-EmptySocket-%s", line.socketType)
-                    itemGemSocketsText[itemGemSocketCount] = line.leftText
-                end
-            end
-        end
+    if not itemLink then
+        self:Hide()
+        return
     end
+
+    local itemName, _, _, _, _, _, _, _, itemEquipLoc = Compat.API.GetItemInfo(itemLink)
+    local info = Utils.GetItemEnhancements(itemLink, tooltipInfo, itemName ~= nil, Module:GetConfig(CONFIG_SOCKET))
 
     if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
         self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
@@ -516,6 +543,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.PvPItemLevel:Hide()
     end
 
+    local itemEnchant, itemEnchantQuality = GetEnchantDisplay(info)
     if Module:GetConfig(CONFIG_ENCHANT) and itemEnchant then
         self.Enchant:SetTextToFit(itemEnchant, "")
         self.Enchant:Show()
@@ -530,7 +558,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         else
             self.EnchantQuality:Hide()
         end
-    elseif Module:GetConfig(CONFIG_ENCHANT) and Module:GetConfig(CONFIG_ENCHANT_DISPLAY_MISSING) and Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
+    elseif info.hasEnchant == false and Module:GetConfig(CONFIG_ENCHANT)
+        and Module:GetConfig(CONFIG_ENCHANT_DISPLAY_MISSING) and Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
         self.Enchant:SetTextToFit("|cffff0000"..L["characterFrame.enchant.displayMissing.noenchant"].."|r")
         self.Enchant:Show()
 
@@ -544,87 +573,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
         self.Enchant:Hide()
     end
 
-    if Compat.Caps.HAS_ITEM_SOCKETS and Utils.ItemMaxSockets and Module:GetConfig(CONFIG_SOCKET) then
-        local maxSocketsNum, addSocketItemInfo = Utils.ItemMaxSockets(itemLevel, itemLink, pvpItemLevel)
-
-        -- 固定扫 3 个: 物品链接里只有 gemID1~gemID3 有效 (gemID4 客户端不使用),
-        -- 一件装备最多 3 个孔, 界面上的 GemSocket1~3 也是固定三个
-        local gemIDs = Utils.GetItemGemIDs(itemLink)
-        for i = 1, 3 do
-            if self["GemSocket"..i] then
-                local socketIcon = self["GemSocket"..i]
-                local gemID = gemIDs[i]
-
-                -- 每次刷新先清掉上一个物品留下的悬停数据, 下面的分支只填自己需要的那项
-                socketIcon.gemLink, socketIcon.socketText, socketIcon.socketMaxSockets = nil, nil, nil
-                socketIcon.addSocketItemInfo, socketIcon.addSocketItemLink = nil, nil
-
-                if gemID then
-                    local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
-                    if IsItemDataCachedByID and IsItemDataCachedByID(gemID) then
-                        -- 宝石数据已就绪: 直接落图标, 不必为每个孔位创建 Item 与加载回调
-                        ApplyGemIcon(socketIcon, itemLink, i, gemID)
-                    else
-                        -- 未载入: 贴个棱彩插槽上去
-                        socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
-                        socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-                        socketIcon:SetAlpha(1)
-
-                        -- 等待到宝石物品载入
-                        local gemItem = Item:CreateFromItemID(gemID)
-                        gemItem:ContinueOnItemLoad(function()
-                            -- 浮层已切换到其他物品时, 丢弃过期的加载回调
-                            if self.currentItemLink ~= itemLink then
-                                return
-                            end
-                            if not IsItemDataCachedByID or not IsItemDataCachedByID(gemID) then
-                                return
-                            end
-
-                            ApplyGemIcon(socketIcon, itemLink, i, gemID)
-                        end)
-                    end
-                else
-                    -- 没有宝石
-                    if i <= itemGemSocketCount then
-                        if itemGemSockets[i] then
-                            socketIcon:SetNormalTexture(itemGemSockets[i])
-                            socketIcon:GetNormalTexture():SetVertexColor(1, 1, 1)
-                            socketIcon:SetAlpha(1)
-
-                            -- 空插槽: 悬停显示插槽类型名称
-                            socketIcon.socketText = itemGemSocketsText[i]
-
-                            socketIcon:Show()
-                            socketIcon.Quality:Hide()
-                        else
-                            socketIcon:Hide()
-                            socketIcon.Quality:Hide()
-                        end
-                    elseif Module:GetConfig(CONFIG_SOCKET_DISPLAY_MAX_SOCKETS) and i <= maxSocketsNum then
-                        socketIcon.socketMaxSockets = true
-                        if addSocketItemInfo then
-                            SetAddSocketItem(self, socketIcon, itemLink, addSocketItemInfo)
-                        end
-
-                        socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
-                        socketIcon:GetNormalTexture():SetVertexColor(1,0, 0)
-                        socketIcon:SetAlpha(0.75)
-
-                        socketIcon:Show()
-                        socketIcon.Quality:Hide()
-                    else
-                        socketIcon:Hide()
-                        socketIcon.Quality:Hide()
-                    end
-                end
-            end
-        end
-    else
-        self.GemSocket1:Hide()
-        self.GemSocket2:Hide()
-        self.GemSocket3:Hide()
-    end
+    UpdateSockets(self, info, itemLevel, itemLink, pvpItemLevel)
 
     self:Show()
     self:UpdateLines()

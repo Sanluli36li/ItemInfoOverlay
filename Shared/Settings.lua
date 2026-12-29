@@ -759,6 +759,7 @@ local function BuildCharacterFrameSettings()
                     name = L["characterFrame.socket.displayMaxSockets"],
                     key = "characterFrame.socket.displayMaxSockets",
                     default = false,
+                    require = requireCapability("HAS_SOCKET_PUNCH"),
                     onValueChanged = refreshCharacterFrame,
                     isVisible = showOnSelector("characterFrame.selector", "enchantAndSockets")
                 },

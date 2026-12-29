@@ -861,17 +861,11 @@ function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
     end)
 end
 
-local function ParseTooltipItemFlags(tooltipInfo)
-    local hasEnchant = false
-    local socketCount = 0
+local function ParseItemSetBonus(tooltipInfo)
     local numItemSetBonus, maxItemSetBonus = 0, 0
-    if tooltipInfo then
-        for _, line in pairs(tooltipInfo.lines) do
-            if line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
-                hasEnchant = true
-            elseif line.type == Enum.TooltipDataLineType.GemSocket then
-                socketCount = socketCount + 1
-            elseif line.leftText and line.leftText:match(ITEM_SET_BONUS_PATTERN) then
+    if tooltipInfo and tooltipInfo.lines then
+        for _, line in ipairs(tooltipInfo.lines) do
+            if line.leftText and line.leftText:match(ITEM_SET_BONUS_PATTERN) then
                 if not line.leftText:match(ITEM_SET_BONUS_GRAY_PATTERN) then
                     numItemSetBonus = numItemSetBonus + 1
                 end
@@ -879,12 +873,12 @@ local function ParseTooltipItemFlags(tooltipInfo)
             end
         end
     end
-    return hasEnchant, socketCount, numItemSetBonus, maxItemSetBonus
+    return numItemSetBonus, maxItemSetBonus
 end
 
 local function EnsureGemItemLoaded(frame, gemID)
     local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
-    if not IsItemDataCachedByID or IsItemDataCachedByID(gemID) then
+    if not IsItemDataCachedByID or IsItemDataCachedByID(gemID) or not (Item and Item.CreateFromItemID) then
         return
     end
 
@@ -947,7 +941,7 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
         if link then
             RefreshOnItemLoad(self, link)
 
-            local _, _, _, _, _, _, _, _, itemEquipLoc, _, _, _, _, _, _, setID = Compat.API.GetItemInfo(link)
+            local itemName, _, _, _, _, _, _, _, itemEquipLoc, _, _, _, _, _, _, setID = Compat.API.GetItemInfo(link)
             local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
             local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i)
             local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -973,24 +967,30 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                 data.primaryStat = pstat
             end
 
-            local hasEnchant, socketCount, numItemSetBonus, maxItemSetBonus = ParseTooltipItemFlags(tooltipInfo)
-            data.socketNum = data.socketNum + socketCount
-
-            if Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
+            local info = Utils.GetItemEnhancements(link, tooltipInfo, itemName ~= nil, true)
+            if not itemName then
+                data.enchantsUnknown = true
+            elseif Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
                 data.maxEnchantNum = data.maxEnchantNum + 1
-                if hasEnchant then
+                if info.hasEnchant == nil then
+                    data.enchantsUnknown = true
+                elseif info.hasEnchant then
                     data.hasEnchantNum = data.hasEnchantNum + 1
                 end
             end
 
-            -- 宝石检查: 宝石 ID 按链接缓存, 不再逐孔位调用 C_Item.GetItemGemID
-            local gemIDs = Utils.GetItemGemIDs(link)
-            for j = 1, 3 do
-                local gemID = gemIDs[j]
-                if gemID then
-                    data.gemNum = data.gemNum + 1
-                    -- 宝石数据未载入时等它到达再刷新, 同一帧内同一颗宝石只挂一个回调
-                    EnsureGemItemLoaded(self, gemID)
+            if Compat.Caps.HAS_ITEM_SOCKETS then
+                -- 任一件装备的孔数未知时, 整套装备的总孔数也未知
+                if data.socketNum and info.socketCount then
+                    data.socketNum = data.socketNum + info.socketCount
+                else
+                    data.socketNum = nil
+                end
+                data.gemNum = data.gemNum + (info.gemCount or 0)
+                if info.gemIDs then
+                    for _, gemID in pairs(info.gemIDs) do
+                        EnsureGemItemLoaded(self, gemID)
+                    end
                 end
             end
 
@@ -1002,7 +1002,7 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                         data.itemSets[setID] = 1
                         data.numItemSets = data.numItemSets + 1
                     end
-                    data.itemSetsBonus[setID] = { numItemSetBonus, maxItemSetBonus }
+                    data.itemSetsBonus[setID] = { ParseItemSetBonus(tooltipInfo) }
                 end
 
                 local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = Utils.GetItemUniquenessByID(link)
@@ -1037,16 +1037,24 @@ local function BuildEquipmentInfoText(data)
     local text = ""
 
     if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
-        text = text..string.format("|cffffd200%s: |r|c%s%d|r / %d",
-            ENCHANTS, data.hasEnchantNum == data.maxEnchantNum and "ff00ff00" or "ffff0000", data.hasEnchantNum, data.maxEnchantNum)
+        if not data.enchantsUnknown then
+            text = string.format("|cffffd200%s: |r|c%s%d|r / %d",
+                ENCHANTS, data.hasEnchantNum == data.maxEnchantNum and "ff00ff00" or "ffff0000", data.hasEnchantNum, data.maxEnchantNum)
+        end
 
         if Compat.Caps.HAS_ITEM_SOCKETS then
             local GetItemClassInfo = Compat.API.GetItemClassInfo
-            text = text..string.format("    |cffffd200%s: |r|c%s%d|r / %d",
-                GetItemClassInfo and GetItemClassInfo(3) or "", data.gemNum == data.socketNum and "ff00ff00" or "ffff0000", data.gemNum, data.socketNum)
+            local color = "ffffffff"
+            if data.socketNum then
+                color = data.gemNum == data.socketNum and "ff00ff00" or "ffff0000"
+            end
+            text = text..(text ~= "" and "    " or "")..string.format("|cffffd200%s: |r|c%s%d|r / %s",
+                GetItemClassInfo and GetItemClassInfo(3) or "", color, data.gemNum, data.socketNum or "?")
         end
 
-        text = text.."\n\n"
+        if text ~= "" then
+            text = text.."\n\n"
+        end
     end
 
     if data.numItemSets > 0 then
@@ -1358,6 +1366,11 @@ function Module:PLAYER_EQUIPMENT_CHANGED()
     ScheduleRefresh()
 end
 Module:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+
+function Module:SOCKET_INFO_UPDATE()
+    ScheduleRefresh()
+end
+Module:RegisterEvent("SOCKET_INFO_UPDATE")
 
 -- 玩家物品栏更新: 刷新总览
 function Module:UNIT_INVENTORY_CHANGED(unit)

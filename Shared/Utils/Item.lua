@@ -11,29 +11,47 @@ local Compat = ItemInfoOverlay.Compat
 local itemGemIDsCache = {}
 local itemGemIDsCacheCount = 0
 local ITEM_GEM_IDS_CACHE_LIMIT = 300
+local EMPTY_GEM_IDS = {}
 
--- 取链接中的 3 个孔位宝石 ID, 返回只读表 (没宝石的孔位为 nil)
--- 装备栏与总览每次刷新都会逐孔位查一遍, 缓存后避免重复调用 C_Item.GetItemGemID
-function Utils.GetItemGemIDs(itemLink)
-    local cached = itemGemIDsCache[itemLink]
-    if cached then
-        return cached
-    end
-
+local function GetGemItemID(itemLink, index)
     local GetItemGemID = Compat.API.GetItemGemID
-    local gemIDs = {
-        GetItemGemID and GetItemGemID(itemLink, 1),
-        GetItemGemID and GetItemGemID(itemLink, 2),
-        GetItemGemID and GetItemGemID(itemLink, 3),
-    }
-
-    if itemGemIDsCacheCount >= ITEM_GEM_IDS_CACHE_LIMIT then
-        wipe(itemGemIDsCache)
-        itemGemIDsCacheCount = 0
+    if GetItemGemID then
+        local id = GetItemGemID(itemLink, index)
+        if id and id > 0 then
+            return id
+        end
     end
-    itemGemIDsCache[itemLink] = gemIDs
-    itemGemIDsCacheCount = itemGemIDsCacheCount + 1
 
+    -- 部分客户端只能取得宝石链接, 或链接比 ID 更早就绪
+    if Compat.API.GetItemGem then
+        local _, link = Compat.API.GetItemGem(itemLink, index)
+        local id = link and tonumber((link:match("item:(%d+)")))
+        if id and id > 0 then
+            return id
+        end
+    end
+end
+
+-- 返回只读表, 只缓存查到的宝石 ID。观察时同一链接的部分宝石可能稍后才可用。
+function Utils.GetItemGemIDs(itemLink, socketCount)
+    if socketCount == 0 then
+        return itemGemIDsCache[itemLink] or EMPTY_GEM_IDS
+    end
+    local gemIDs = itemGemIDsCache[itemLink] or {}
+    for i = 1, math.min(socketCount or 3, 3) do
+        if not gemIDs[i] then
+            gemIDs[i] = GetGemItemID(itemLink, i)
+        end
+    end
+
+    if not itemGemIDsCache[itemLink] and next(gemIDs) then
+        if itemGemIDsCacheCount >= ITEM_GEM_IDS_CACHE_LIMIT then
+            wipe(itemGemIDsCache)
+            itemGemIDsCacheCount = 0
+        end
+        itemGemIDsCache[itemLink] = gemIDs
+        itemGemIDsCacheCount = itemGemIDsCacheCount + 1
+    end
     return gemIDs
 end
 
@@ -333,8 +351,66 @@ function Utils.ItemCanEnchant(itemLevel, itemEquipLoc)
     end
 end
 
--- 插槽数量计算 (Utils.ItemMaxSockets) 是正式服专有实现, 见 Flavors/Standard/Utils.lua
--- 调用点需要判空, 或用 Compat.Caps.HAS_ITEM_SOCKETS 判断
+-- 角色面板和装备总览共用。hasEnchant 和 socketCount 为 nil 表示数据未知。
+-- 这里只统计已有的孔, 正式服的额外打孔提示由 Utils.ItemMaxSockets 单独计算。
+function Utils.GetItemEnhancements(itemLink, tooltipInfo, itemReady, includeSockets)
+    local info = {}
+    if not itemReady or not itemLink then
+        return info
+    end
+
+    if tooltipInfo and tooltipInfo.lines then
+        for _, line in ipairs(tooltipInfo.lines) do
+            if line.type == Enum.TooltipDataLineType.ItemEnchantmentPermanent then
+                info.hasEnchant = true
+                info.enchantText = line.leftText
+            elseif line.type == Enum.TooltipDataLineType.GemSocket then
+                info.socketLines = info.socketLines or {}
+                info.socketLines[#info.socketLines + 1] = line
+            end
+        end
+    end
+
+    -- 只读取链接前几个字段。显式空字段或 0 表示无附魔, 链接不完整时不报缺失。
+    local fields = itemLink:match("item:%d+:([^|]+)")
+    local enchant, gem1, gem2, gem3
+    if fields then
+        enchant, gem1, gem2, gem3 = strsplit(":", fields, 5)
+        local enchantID = enchant == "" and 0 or tonumber(enchant)
+        if not info.hasEnchant and enchantID and enchantID >= 0 then
+            info.hasEnchant = enchantID > 0
+        end
+    end
+
+    if not includeSockets or not Compat.Caps.HAS_ITEM_SOCKETS then
+        return info
+    end
+
+    if info.socketLines then
+        info.socketCount = #info.socketLines
+    elseif Compat.API.GetItemNumSockets then
+        info.socketCount = Compat.API.GetItemNumSockets(itemLink)
+    end
+
+    -- 链接只能证明某个孔已镶嵌, 不能推断总孔数。与已镶嵌位置冲突时保留未知。
+    gem1 = (tonumber(gem1) or 0) > 0
+    gem2 = (tonumber(gem2) or 0) > 0
+    gem3 = (tonumber(gem3) or 0) > 0
+    local lastGem = gem3 and 3 or gem2 and 2 or gem1 and 1 or 0
+    local limit = info.socketCount and math.max(info.socketCount, lastGem)
+    info.gemIDs = Utils.GetItemGemIDs(itemLink, limit)
+    info.gemCount = 0
+    for i = 1, 3 do
+        local line = info.socketLines and info.socketLines[i]
+        if info.gemIDs[i] or (line and line.gemIcon) or select(i, gem1, gem2, gem3) then
+            info.gemCount = info.gemCount + 1
+            if info.socketCount and i > info.socketCount then
+                info.socketCount = nil
+            end
+        end
+    end
+    return info
+end
 
 local PREFERRED_ARMOR_TYPE_BY_CLASS = {
     WARRIOR = Enum.ItemArmorSubclass.Plate,

@@ -18,7 +18,7 @@ function Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
             if line.type == Enum.TooltipDataLineType.ItemLevel then
                 itemLevel = line.actualItemLevel or line.itemLevel
                 currentItemLevel = line.itemLevel
-            elseif PVP_ITEM_LEVEL_TOOLTIP_PATTERN and not pvpItemLevel and line.leftText:match(PVP_ITEM_LEVEL_TOOLTIP_PATTERN) then
+            elseif PVP_ITEM_LEVEL_TOOLTIP_PATTERN and not pvpItemLevel and line.leftText then
                 pvpItemLevel = line.leftText:match(PVP_ITEM_LEVEL_TOOLTIP_PATTERN)
             end
         end
