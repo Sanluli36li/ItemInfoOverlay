@@ -157,45 +157,40 @@ end
 --------------------
 --- 绑定类型
 --------------------
--- 没有 C_TooltipInfo 的客户端(熊猫人/经典旧世)读不到提示行里的绑定类型, 只能从物品数据推断:
---   传家宝(品质 7)在整个账号内通用, 等同正式服的"战团绑定"
---   bindType 2 = 装备后绑定, 3 = 使用后绑定; 7/8 是客户端里账号级绑定的取值
+-- GetItemInfo 和提示行使用不同的绑定枚举, 分开映射。旧客户端缺少枚举时用对应数值。
+-- 使用后绑定 (OnUse / BindOnUse) 不显示战团标记。
 local HEIRLOOM_QUALITY = (Enum.ItemQuality and Enum.ItemQuality.Heirloom) or 7
+local ItemBind = Enum.ItemBind or {}
+local ITEM_BIND_KINDS = {
+    [ItemBind.OnEquip or 2] = "equip",
+    [ItemBind.ToWoWAccount or 7] = "account",
+    [ItemBind.ToBnetAccount or 8] = "account",
+    [ItemBind.ToBnetAccountUntilEquipped or 9] = "wue",
+}
+
+local TooltipBinding = Enum.TooltipDataItemBinding or {}
+local TOOLTIP_BIND_KINDS = {
+    [TooltipBinding.Account or 1] = "account",
+    [TooltipBinding.BnetAccount or 2] = "account",
+    [TooltipBinding.BindToAccount or 4] = "account",
+    [TooltipBinding.BindToBnetAccount or 5] = "account",
+    [TooltipBinding.BindOnEquip or 7] = "equip",
+    [TooltipBinding.AccountUntilEquipped or 9] = "wue",
+    [TooltipBinding.BindToAccountUntilEquipped or 10] = "wue",
+}
 
 function Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
-    if itemQuality == HEIRLOOM_QUALITY or bindType == 7 or bindType == 8 then
+    if itemQuality == HEIRLOOM_QUALITY then
         return "account"
     end
-    if bindType == 2 then
-        return "equip"
-    end
-    if bindType == 3 then
-        return "wue"
-    end
+    return ITEM_BIND_KINDS[bindType]
 end
 
--- 把提示行里的绑定枚举与物品数据回退统一归成 account/equip/wue:
--- 正式服枚举在不同资料片改过命名, 这里兼容新旧别名; 没有提示数据的客户端退回物品数据推断
+-- 提示行反映这件物品当前的绑定状态, 例如已灵魂绑定的装绑物品不能再标成装绑。
 function Utils.GetItemBindingKind(bonding, bindType, itemQuality)
-    if bonding then
-        local bindingEnum = Enum.TooltipDataItemBinding
-        if bindingEnum then
-            if bonding == bindingEnum.Account
-                or bonding == bindingEnum.BnetAccount
-                or bonding == bindingEnum.BindToBnetAccount
-            then
-                return "account"
-            elseif bonding == bindingEnum.AccountUntilEquipped
-                or bonding == bindingEnum.BindToAccountUntilEquipped
-            then
-                return "wue"
-            elseif bonding == bindingEnum.BindOnEquip then
-                return "equip"
-            end
-        end
-        return nil
+    if bonding ~= nil then
+        return TOOLTIP_BIND_KINDS[bonding]
     end
-
     return Utils.GetItemBindingFromItemInfo(bindType, itemQuality)
 end
 
