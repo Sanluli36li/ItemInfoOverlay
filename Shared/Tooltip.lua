@@ -84,19 +84,11 @@ local talentCache = CreateGuidCache(TALENT_CACHE_TTL)
 -- 观察天赋共用客户端的当前目标。每轮补查独占一个表, 即使切回同一 GUID 也能识别旧回调
 local talentPending
 
--- 悬停后还没发出观察请求的这段时间也要显示 "..." 而不是 N/A:
--- 先闪一下 N/A 再跳成 "..." 会很突兀, 只要这个目标还能观察, 等待期就统一按"在等"处理
--- guid -> 负责它的那次停留序列号 (同一目标可能被多个 tooltip 先后登记)
-local dwellPending = {}
-
--- 同一时间只允许一个在途观察请求: 客户端只有一个"正在观察的目标"
-local pendingGuid, pendingTime
+-- 同时只发一个观察请求。停留计时和等待上一人返回共用一个位置, 只保留最新悬停目标
+local pendingInspect, queuedInspect
 
 -- 每个 GUID 只保留最新一轮采样的回调, 旧回调不能覆盖它的结果
 local samplingGuid = {}
-
--- 每次悬停递增, 用来作废"鼠标已经移走"的延迟请求
-local dwellSerial = 0
 
 -- 当前显示着数据的 tooltip (弱键: tooltip 被回收后自动移出)
 local activeTooltips = setmetatable({}, { __mode = "k" })
@@ -299,7 +291,8 @@ local function RefreshTooltip(tooltip)
 
     local itemLevel = itemLevelCache:Get(guid)
     -- 停留等待期和请求在途都算"在等", 免得先闪一下 N/A
-    local waiting = pendingGuid == guid or dwellPending[guid] ~= nil
+    local waiting = (pendingInspect and pendingInspect.guid == guid)
+        or (queuedInspect and queuedInspect.guid == guid)
 
     if samplingGuid[guid] then
         -- 观察数据还在陆续到位: 一律显示 "..."，等取样稳定后再换成数值
@@ -447,83 +440,75 @@ local function NeedsInspect(guid)
     if ShouldShowItemLevel() and not samplingGuid[guid] and not itemLevelCache:IsFresh(guid) then
         return true
     end
-    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not talentCache:IsFresh(guid)
+    return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid))
+        and not IsTalentPending(guid) and not talentCache:IsFresh(guid)
 end
 
-local function RequestInspect(guid)
-    if not guid or not CanIssueInspect() then
+local function CancelQueuedInspect()
+    if queuedInspect then
+        local guid = queuedInspect.guid
+        queuedInspect = nil
+        RefreshTooltipsForGuid(guid)
+    end
+end
+
+-- 停留时间已满且上一请求已结束时才发出。等待期间可能已移开鼠标、走远或打开观察面板
+local function TryRequestInspect()
+    local request = queuedInspect
+    if pendingInspect or not request or not request.ready then
         return
     end
 
-    if not NeedsInspect(guid) then
+    local tooltip, guid = request.tooltip, request.guid
+    if not tooltip:IsShown() or tooltip.iioGuid ~= guid or not CanIssueInspect() or not NeedsInspect(guid) then
+        CancelQueuedInspect()
+        return
+    end
+    local unit, currentGuid = GetTooltipUnitInfo(tooltip)
+    if currentGuid ~= guid or not unit or not UnitIsPlayer(unit) or not CanInspect(unit) then
+        CancelQueuedInspect()
         return
     end
 
-    local now = GetTime()
-    if pendingGuid then
-        if pendingGuid == guid then
-            return
-        end
-        if now - pendingTime < REQUEST_TIMEOUT then
-            -- 上一个请求还没结果, 等它超时再说, 别把它顶掉
-            return
-        end
-        pendingGuid = nil
-    end
-
-    local unit = UnitTokenFromGUID(guid)
-    if not unit or not UnitIsPlayer(unit) or not CanInspect(unit) then
-        return
-    end
-
-    pendingGuid, pendingTime = guid, now
+    queuedInspect = nil
+    pendingInspect = request
     NotifyInspect(unit)
     RefreshTooltipsForGuid(guid)
 
-    -- 观察失败 (超出距离 / 客户端丢弃) 时没有人会回调, 到点自己把 "..." 降级成 N/A
-    local requestTime = now
+    -- 客户端丢弃请求时也要放行下一人, 旧的超时回调不能结束新请求
     Compat.API.After(REQUEST_TIMEOUT + 0.1, function()
-        if pendingGuid ~= guid or pendingTime ~= requestTime then
+        if pendingInspect ~= request then
             return
         end
-        pendingGuid = nil
+        pendingInspect = nil
         RefreshTooltipsForGuid(guid)
+        TryRequestInspect()
     end)
 end
 
 -- 停留确认: 鼠标还停在同一目标上, 才值得发观察请求
 local function ScheduleInspect(tooltip, guid)
+    if queuedInspect and queuedInspect.tooltip == tooltip and queuedInspect.guid == guid then
+        return  -- 同一提示反复刷新时沿用原来的停留计时
+    end
+    CancelQueuedInspect()
+    if (pendingInspect and pendingInspect.guid == guid) or not NeedsInspect(guid) then
+        return
+    end
+
     -- 压根观察不了的目标 (超出距离 / 观察面板占着) 不要假装在等, 直接留 N/A
     local unit = UnitTokenFromGUID(guid)
     if not unit or not CanIssueInspect() or not CanInspect(unit) then
         return
     end
 
-    dwellSerial = dwellSerial + 1
-    local serial = dwellSerial
-
-    -- 从这一刻起就算"在等": 随后那次 RefreshTooltip 会直接显示 "...", 不必等请求真正发出去
-    dwellPending[guid] = serial
-
+    local request = { tooltip = tooltip, guid = guid }
+    queuedInspect = request
     Compat.API.After(DWELL_DELAY, function()
-        -- 只清自己登记的标记, 别把后来者的覆盖掉
-        if dwellPending[guid] == serial then
-            dwellPending[guid] = nil
+        if queuedInspect == request then
+            request.ready = true
+            TryRequestInspect()
         end
-
-        if serial ~= dwellSerial then
-            -- 期间已经悬停了别的目标, 这一批作废
-            RefreshTooltipsForGuid(guid)
-            return
-        end
-        if not tooltip:IsShown() or tooltip.iioGuid ~= guid then
-            RefreshTooltipsForGuid(guid)
-            return
-        end
-
-        RequestInspect(guid)
-        -- 请求没发出去 (距离/在途/不需要) 时要把 "..." 收掉, 换成缓存值或 N/A
-        RefreshTooltipsForGuid(guid)
     end)
 end
 
@@ -549,11 +534,6 @@ local function OnUnitTooltipPostCall(tooltip, data)
         return
     end
 
-    local unit, guid = GetTooltipUnitInfo(tooltip)
-    if not guid or not unit or not UnitIsPlayer(unit) then
-        return
-    end
-
     -- tooltip 显示期间动画会一直转, 隐藏时停掉, 重新悬停时 PostCall 会再开
     -- 同时清掉我们自己抬高的最小宽度, 避免共享 GameTooltip 污染后续提示
     if not tooltip.iioHideHooked then
@@ -563,8 +543,8 @@ local function OnUnitTooltipPostCall(tooltip, data)
             SetLinePending(self.iioLevelLine, false)
             SetLinePending(self.iioTalentLine, false)
             -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
-            if self.iioGuid and dwellPending[self.iioGuid] then
-                dwellPending[self.iioGuid] = nil
+            if queuedInspect and queuedInspect.tooltip == self then
+                CancelQueuedInspect()
             end
         end)
         if hooksecurefunc then
@@ -599,10 +579,7 @@ local function OnUnitTooltipPostCall(tooltip, data)
     end
 
     -- 先登记"在等"再刷新: 等待期一上来就是 "...", 不会先闪一下 N/A
-    if NeedsInspect(guid) then
-        ScheduleInspect(tooltip, guid)
-    end
-
+    ScheduleInspect(tooltip, guid)
     RefreshTooltip(tooltip)
 end
 
@@ -622,9 +599,12 @@ function Module:INSPECT_READY(guid)
         return
     end
 
-    -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存
-    if pendingGuid == guid then
-        pendingGuid = nil
+    -- 其他插件或观察面板也可能触发事件, 只有匹配的结果才能结束在途请求
+    if pendingInspect and pendingInspect.guid == guid then
+        pendingInspect = nil
+    end
+    if queuedInspect and queuedInspect.guid == guid then
+        queuedInspect = nil
     end
 
     local showItemLevel, showTalent = ShouldShowItemLevel(), ShouldShowTalent()
@@ -678,7 +658,9 @@ function Module:INSPECT_READY(guid)
         CacheTalentPoints(guid, unit)
     end
 
+    -- 先读取本次观察的天赋, 再切换客户端的观察目标。即使目标已经离开也要放行下一人
     RefreshTooltipsForGuid(guid)
+    TryRequestInspect()
 end
 Module:RegisterEvent("INSPECT_READY")
 
