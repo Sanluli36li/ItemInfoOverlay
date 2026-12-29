@@ -93,26 +93,22 @@ local samplingGuid = {}
 -- 当前显示着数据的 tooltip (弱键: tooltip 被回收后自动移出)
 local activeTooltips = setmetatable({}, { __mode = "k" })
 
-local function GetTooltipUnitInfo(tooltip)
+local function GetTooltipUnitGUID(tooltip)
     local info = tooltip:GetPrimaryTooltipInfo()
-    if info and info.tooltipData and info.tooltipData.type then
-        if issecretvalue(info.tooltipData.type) then
-            return
-        end
+    local data = info and info.tooltipData
+    if not data or issecretvalue(data.type) or data.type ~= Enum.TooltipDataType.Unit then
+        return
+    end
+    if not issecretvalue(data.guid) then
+        return data.guid
+    end
+end
 
-        if tooltip:IsTooltipType(Enum.TooltipDataType.Unit) then
-            local guid = info.tooltipData.guid
-            if issecretvalue(guid) then
-                return
-            end
-
-            local unit = guid and UnitTokenFromGUID(guid)
-            if issecretvalue(unit) then
-                return
-            end
-
-            return unit, guid
-        end
+local function GetTooltipUnitInfo(tooltip)
+    local guid = GetTooltipUnitGUID(tooltip)
+    local unit = guid and UnitTokenFromGUID(guid)
+    if not issecretvalue(unit) then
+        return unit, guid
     end
 end
 
@@ -236,8 +232,10 @@ local function AddStatLine(tooltip, label, text)
     end
 
     if right then
-        right.iioLeftLine = left
-        right.iioTooltip = tooltip
+        if tooltip.iioGuid then
+            right.iioLeftLine = left
+            right.iioTooltip = tooltip
+        end
         FitTooltipDoubleLine(tooltip, left, right)
     end
 
@@ -251,6 +249,37 @@ local function SetLineText(line, text)
             FitTooltipDoubleLine(line.iioTooltip, line.iioLeftLine, line)
         end
     end
+end
+
+local function StopLineTicker(line)
+    if line.iioDotTicker then
+        line.iioDotTicker:Cancel()
+        line.iioDotTicker = nil
+        line.iioDotFrame = nil
+    end
+end
+
+local function ReleaseStatLine(line)
+    if line then
+        StopLineTicker(line)
+        line.iioLeftLine = nil
+        line.iioTooltip = nil
+    end
+end
+
+-- 提示框和文字行都会被其他内容复用。清理显示状态, 不影响已发出的观察和缓存。
+local function ClearTooltipLines(tooltip)
+    activeTooltips[tooltip] = nil
+    tooltip.iioGuid = nil
+    ReleaseStatLine(tooltip.iioLevelLine)
+    ReleaseStatLine(tooltip.iioTalentLine)
+    tooltip.iioLevelLine = nil
+    tooltip.iioTalentLine = nil
+    RestoreTooltipMinWidth(tooltip)
+end
+
+local function IsCurrentUnitTooltip(tooltip)
+    return tooltip.iioGuid and tooltip:IsShown() and GetTooltipUnitGUID(tooltip) == tooltip.iioGuid
 end
 
 -- "..." 用逐帧补点表示在等: 三帧都是 3 个字符宽, 不会带得 tooltip 宽度来回抖
@@ -267,17 +296,25 @@ local function SetLinePending(line, pending)
         if not line.iioDotTicker then
             line.iioDotFrame = 1
             line:SetText(PENDING_DOT_FRAMES[1])
-            line.iioDotTicker = Compat.API.NewTicker(PENDING_DOT_INTERVAL, function()
+            local ticker
+            ticker = Compat.API.NewTicker(PENDING_DOT_INTERVAL, function()
+                if line.iioDotTicker ~= ticker then
+                    return
+                end
+                if not IsCurrentUnitTooltip(line.iioTooltip) then
+                    ClearTooltipLines(line.iioTooltip)
+                    return
+                end
                 line.iioDotFrame = line.iioDotFrame % #PENDING_DOT_FRAMES + 1
                 line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
             end)
+            line.iioDotTicker = ticker
         else
             -- 已经在转: 把刷新时被覆盖成 "..." 的文本拉回当前帧
             line:SetText(PENDING_DOT_FRAMES[line.iioDotFrame])
         end
-    elseif line.iioDotTicker then
-        line.iioDotTicker:Cancel()
-        line.iioDotTicker = nil
+    else
+        StopLineTicker(line)
     end
 end
 
@@ -326,8 +363,12 @@ end
 -- 同一目标可能同时挂在多个 tooltip 上 (对比提示等), 一起刷新
 local function RefreshTooltipsForGuid(guid)
     for tooltip in pairs(activeTooltips) do
-        if tooltip.iioGuid == guid and tooltip:IsShown() then
-            RefreshTooltip(tooltip)
+        if tooltip.iioGuid == guid then
+            if IsCurrentUnitTooltip(tooltip) then
+                RefreshTooltip(tooltip)
+            else
+                ClearTooltipLines(tooltip)
+            end
         end
     end
 end
@@ -515,13 +556,7 @@ end
 -- 经典旧世(client 1.15.x)的 Blizzard_SharedXMLGame.toc 明确 ExcludeLoadGameType vanilla,
 -- TooltipDataHandler 不加载, TooltipDataProcessor 不存在; 先定义回调, 注册时再判空
 local function OnUnitTooltipPostCall(tooltip, data)
-    -- tooltip 是复用的: 先停掉上一批行的补点动画并清引用, 免得刷新或动画打到别人的行上
-    SetLinePending(tooltip.iioLevelLine, false)
-    SetLinePending(tooltip.iioTalentLine, false)
-    RestoreTooltipMinWidth(tooltip)
-    tooltip.iioGuid = nil
-    tooltip.iioLevelLine = nil
-    tooltip.iioTalentLine = nil
+    ClearTooltipLines(tooltip)
 
     local showItemLevel = ShouldShowItemLevel()
     local showTalent = ShouldShowTalent()
@@ -539,16 +574,15 @@ local function OnUnitTooltipPostCall(tooltip, data)
     if not tooltip.iioHideHooked then
         tooltip.iioHideHooked = true
         tooltip:HookScript("OnHide", function(self)
-            RestoreTooltipMinWidth(self)
-            SetLinePending(self.iioLevelLine, false)
-            SetLinePending(self.iioTalentLine, false)
+            ClearTooltipLines(self)
             -- 鼠标已经离开, 这段停留等待作废, 免得下次悬停先看到残留的 "..."
             if queuedInspect and queuedInspect.tooltip == self then
                 CancelQueuedInspect()
             end
         end)
         if hooksecurefunc then
-            hooksecurefunc(tooltip, "ClearLines", RestoreTooltipMinWidth)
+            -- 同一目标重绘也会清行, 保留停留计时, 发请求前再核对目标。
+            hooksecurefunc(tooltip, "ClearLines", ClearTooltipLines)
         end
     end
 
