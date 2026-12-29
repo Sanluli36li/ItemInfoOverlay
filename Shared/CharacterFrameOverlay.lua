@@ -347,9 +347,10 @@ local function SocketIconOnEnter(self)
             IIOTooltip:SetPoint("TOPLEFT", GameTooltip, "BOTTOMLEFT", 0, -2)
             IIOTooltip:SetHyperlink(self.addSocketItemLink)
 
-            if self.addSocketItemSource then
+            local source = self.addSocketItemInfo[2]
+            if source then
                 IIOTooltip:AddLine(" ")
-                IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..self.addSocketItemSource])
+                IIOTooltip:AddLine(L["characterFrame.socket.displayMaxSockets.itemSource."..source])
             end
 
             IIOTooltip:Show()
@@ -378,6 +379,30 @@ end
 local function SetSocketIconScripts(socketIcon)
     socketIcon:SetScript("OnEnter", SocketIconOnEnter)
     socketIcon:SetScript("OnLeave", SocketIconOnLeave)
+end
+
+-- 打孔器的提示需要 GetItemInfo 的第二个返回值。链接未就绪时只显示可打孔说明
+local function SetAddSocketItem(overlay, socketIcon, itemLink, info)
+    socketIcon.addSocketItemInfo = info
+    local itemID = info[1]
+    local _, link = Compat.API.GetItemInfo(itemID)
+    if link then
+        socketIcon.addSocketItemLink = link
+        return
+    end
+
+    local item = Item:CreateFromItemID(itemID)
+    item:ContinueOnItemLoad(function()
+        -- 等待期间可能已换装, 或同一孔位改用了其他打孔器
+        if overlay.currentItemLink ~= itemLink or socketIcon.addSocketItemInfo ~= info then
+            return
+        end
+        local _, loadedLink = Compat.API.GetItemInfo(itemID)
+        socketIcon.addSocketItemLink = loadedLink
+        if loadedLink and GameTooltip:IsShown() and GameTooltip:IsOwned(socketIcon) then
+            SocketIconOnEnter(socketIcon)
+        end
+    end)
 end
 
 -- 把宝石图标落到孔位上 (宝石数据已就绪时调用)
@@ -531,7 +556,8 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                 local gemID = gemIDs[i]
 
                 -- 每次刷新先清掉上一个物品留下的悬停数据, 下面的分支只填自己需要的那项
-                socketIcon.gemLink, socketIcon.socketText, socketIcon.addSocketItemLink, socketIcon.socketMaxSockets = nil, nil, nil, nil
+                socketIcon.gemLink, socketIcon.socketText, socketIcon.socketMaxSockets = nil, nil, nil
+                socketIcon.addSocketItemInfo, socketIcon.addSocketItemLink = nil, nil
 
                 if gemID then
                     local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
@@ -576,31 +602,14 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
                             socketIcon.Quality:Hide()
                         end
                     elseif Module:GetConfig(CONFIG_SOCKET_DISPLAY_MAX_SOCKETS) and i <= maxSocketsNum then
+                        socketIcon.socketMaxSockets = true
                         if addSocketItemInfo then
-                            local addSocketItemID = addSocketItemInfo[1]
-                            socketIcon.addSocketItemSource = addSocketItemInfo[2]
-                            local GetItemInfo = Compat.API.GetItemInfo
-                            socketIcon.addSocketItemLink = GetItemInfo and GetItemInfo(addSocketItemID) or "[...]"
-
-                            -- 加孔物品数据未载入时等它到达再补链接, 已载入则不必创建 Item
-                            local IsItemDataCachedByID = Compat.API.IsItemDataCachedByID
-                            if not (IsItemDataCachedByID and IsItemDataCachedByID(addSocketItemID)) then
-                                local addSocketItem = Item:CreateFromItemID(addSocketItemID)
-                                addSocketItem:ContinueOnItemLoad(function()
-                                    local info = GetItemInfo and GetItemInfo(addSocketItemID)
-                                    socketIcon.addSocketItemLink = info and select(2, info) or socketIcon.addSocketItemLink
-                                end)
-                            end
-                        else
-                            socketIcon.addSocketItemLink = nil
+                            SetAddSocketItem(self, socketIcon, itemLink, addSocketItemInfo)
                         end
 
                         socketIcon:SetNormalTexture("Interface\\ItemSocketingFrame\\UI-EmptySocket-Prismatic")
                         socketIcon:GetNormalTexture():SetVertexColor(1,0, 0)
                         socketIcon:SetAlpha(0.75)
-
-                        -- 可打孔(红色棱彩): 悬停显示说明与加孔物品的提示
-                        socketIcon.socketMaxSockets = true
 
                         socketIcon:Show()
                         socketIcon.Quality:Hide()
