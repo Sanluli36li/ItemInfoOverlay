@@ -20,7 +20,7 @@ local TALENT_CACHE_TTL = 1800
 -- 缓存条目上限, 超出后整体清空 (与聊天链接缓存同一种做法, 不做 LRU)
 local CACHE_LIMIT = 300
 
--- 观察结果缓存: guid -> { 时间, 值 }
+-- 观察结果缓存: guid -> { 时间, 值, 是否仍缺物品数据 }
 -- 装等和天赋共用同一套过期判断、容量清空和按队伍 GUID 裁剪逻辑
 local function CreateGuidCache(ttl)
     local Cache = {}
@@ -36,10 +36,10 @@ local function CreateGuidCache(ttl)
     -- 是否还在有效期内, 只用于判断要不要重新观察, 与显示无关
     function Cache:IsFresh(guid)
         local cached = entries[guid]
-        return cached and cached[1] + ttl > GetTime()
+        return cached and not cached[3] and cached[1] + ttl > GetTime()
     end
 
-    function Cache:Store(guid, value)
+    function Cache:Store(guid, value, incomplete)
         if not entries[guid] then
             count = count + 1
             if count > CACHE_LIMIT then
@@ -48,7 +48,7 @@ local function CreateGuidCache(ttl)
             end
         end
 
-        entries[guid] = { GetTime(), value }
+        entries[guid] = { GetTime(), value, incomplete }
     end
 
     function Cache:Prune(inGroup)
@@ -92,10 +92,8 @@ local dwellPending = {}
 -- 同一时间只允许一个在途观察请求: 客户端只有一个"正在观察的目标"
 local pendingGuid, pendingTime
 
--- 正在反复取样、等观察数据到齐的目标: 这期间提示行保持 "...", 不显示半截数据算出来的值
+-- 每个 GUID 只保留最新一轮采样的回调, 旧回调不能覆盖它的结果
 local samplingGuid = {}
--- 每个 guid 当前取样循环的代际号: 同一目标重复收到 INSPECT_READY 时, 新循环顶替旧循环
-local samplingGeneration = {}
 
 -- 每次悬停递增, 用来作废"鼠标已经移走"的延迟请求
 local dwellSerial = 0
@@ -446,7 +444,7 @@ end
 
 -- 值不值得再观察一次: 只考虑真的会显示的项, 两个开关都关时不会为缓存而观察
 local function NeedsInspect(guid)
-    if ShouldShowItemLevel() and not itemLevelCache:IsFresh(guid) then
+    if ShouldShowItemLevel() and not samplingGuid[guid] and not itemLevelCache:IsFresh(guid) then
         return true
     end
     return ShouldShowTalent() and HasTalentUnlocked(UnitTokenFromGUID(guid)) and not talentCache:IsFresh(guid)
@@ -613,144 +611,74 @@ if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and TOOLTIP_
     TooltipDataProcessor.AddTooltipPostCall(TOOLTIP_TYPE_UNIT, OnUnitTooltipPostCall)
 end
 
--- 悬停触发的观察, 装备数据经常在 INSPECT_READY 之后才陆续到位。
--- 缺格的快照算出来的平均值偏低, 而写进缓存后就不会再更新 (实测: 真实 30.2 被缓存成 14)。
--- 分母固定, 缺格只会让平均值更低, 不会更高, 所以连续取样取最大值必然对应最完整的那次快照。
-local INSPECT_SAMPLE_ATTEMPTS = 30
-local INSPECT_SAMPLE_INTERVAL = 0.05  -- 0.05s × 30 ≈ 1.5s 的总窗口, 数据一直不齐时的兜底上限
-local INSPECT_SAMPLE_SAME_LIMIT = 2   -- 链接数连续相同的次数达到这个值, 认为数据已经稳定
-
-local function CountEquippedLinks(unit)
-    local count = 0
-    for slot = 1, 19 do
-        if GetInventoryItemLink(unit, slot) then
-            count = count + 1
-        end
-    end
-    return count
-end
-
--- 正式服/熊猫人的客户端观察装等接口直接给出完整值, 不依赖逐槽位链接是否到齐,
--- 这条路走直接读取, 不经过取样门控 (否则会白白多等 0.2s 以上, 甚至被链接数拖住)
-local function GetDirectInspectItemLevel(unit)
-    if not (Compat.Caps.IS_STANDARD or Compat.Caps.IS_MISTS) then
-        return nil
-    end
-    local GetInspectItemLevel = Compat.API.GetInspectItemLevel
-    if not GetInspectItemLevel then
-        return nil
-    end
-    local ok, itemLevel = pcall(GetInspectItemLevel, unit)
-    if ok and itemLevel and itemLevel > 0 then
-        return itemLevel
-    end
-end
+-- 链接数短时间不变也可能只到了第一批装备。完整数据立即采用, 缺槽时逐渐降低采样频率,
+-- 最长等待约 1.5 秒, 避免真实空槽导致持续扫描。首次采样在 INSPECT_READY 内立即执行
+local INSPECT_RETRY_DELAYS = { 0.05, 0.05, 0.15, 0.25, 0.25, 0.25, 0.25, 0.25 }
 
 function Module:INSPECT_READY(guid)
     -- 新结果取代上一轮观察, 即使这次目标无法解析或没有天赋也要作废旧回调
     CancelTalentRetry()
+    if issecretvalue(guid) or not guid then
+        return
+    end
 
     -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存
     if pendingGuid == guid then
         pendingGuid = nil
     end
 
-    -- 两个开关都关时不处理, 但也不清缓存: 重新打开后旧值还能先用上
-    local showItemLevel = ShouldShowItemLevel()
-    local showTalent = ShouldShowTalent()
-    if not showItemLevel and not showTalent then
-        return
+    local showItemLevel, showTalent = ShouldShowItemLevel(), ShouldShowTalent()
+    local unit = (showItemLevel or showTalent) and UnitTokenFromGUID(guid)
+    if issecretvalue(unit) then
+        unit = nil
     end
+    samplingGuid[guid] = nil
+    if unit and showItemLevel then
+        local attempts, bestLevel = 0, nil
 
-    local unit = UnitTokenFromGUID(guid)
-    if not unit then
-        return
-    end
+        local function SampleItemLevel()
+            if samplingGuid[guid] ~= SampleItemLevel then
+                return
+            end
+            local currentGuid = UnitGUID(unit)
+            if not issecretvalue(currentGuid) and currentGuid ~= guid then
+                samplingGuid[guid] = nil
+                RefreshTooltipsForGuid(guid)
+                return
+            end
 
-    -- "接口 → 逐个槽位算平均"的兜底由 Utils 提供; 这里负责在数据陆续到位的过程中反复取样,
-    -- 取样期间提示行保持 "...", 等链接数稳定后才把观察到的最大值写进缓存并显示
-    -- (提示行按整数显示, 取整只在这里做)
-    local attempts, bestLevel = 0, nil
-    local lastLinkCount, sameCount = -1, 0
-    local generation
-
-    local function IsCurrentSampling()
-        return generation ~= nil and samplingGeneration[guid] == generation
-    end
-
-    local function FinishSampling()
-        if not IsCurrentSampling() then
-            return
-        end
-        samplingGeneration[guid] = nil
-        samplingGuid[guid] = nil
-        RefreshTooltipsForGuid(guid)
-    end
-
-    local function SampleItemLevel()
-        if not IsCurrentSampling() then
-            return
-        end
-        attempts = attempts + 1
-        -- 正式服会用 secret 值包装 UnitGUID 的返回值, 直接和 guid 比较会报错;
-        -- 拿到 secret 值时无法确认目标是否换人, 只能继续取样等本轮结束
-        local currentGuid = UnitGUID(unit)
-        if not issecretvalue(currentGuid) and currentGuid ~= guid then
-            FinishSampling()
-            return
-        end
-
-        local itemLevel = Utils.GetUnitAverageItemLevel(unit)
-        if itemLevel and itemLevel > 0 then
-            itemLevel = math.floor(itemLevel)
-            if not bestLevel or itemLevel > bestLevel then
+            local itemLevel, complete, pending = Utils.GetUnitAverageItemLevel(unit)
+            -- 完整结果优先 (包括稍后才可用的客户端平均装等), 只有不完整的快照才取最大值
+            if itemLevel and itemLevel > 0 and (complete or not bestLevel or itemLevel > bestLevel) then
                 bestLevel = itemLevel
             end
-        end
 
-        -- 装备链接数连续几次不再增长, 说明这轮观察能拿到的最完整快照已经到了
-        local linkCount = CountEquippedLinks(unit)
-        if linkCount == lastLinkCount then
-            sameCount = sameCount + 1
-        else
-            lastLinkCount, sameCount = linkCount, 0
-        end
-
-        local stable = bestLevel and sameCount >= INSPECT_SAMPLE_SAME_LIMIT
-        local exhausted = attempts >= INSPECT_SAMPLE_ATTEMPTS
-
-        if stable or exhausted then
-            -- 稳定 (或确实等不到了) 才落缓存: 稳定时是完整快照的装等, 等不到时退回取到的最大值
-            if bestLevel then
-                itemLevelCache:Store(guid, bestLevel)
+            attempts = attempts + 1
+            local delay = INSPECT_RETRY_DELAYS[attempts]
+            if not complete and delay then
+                Compat.API.After(delay, SampleItemLevel)
+                return
             end
-            FinishSampling()
-            return
-        end
 
-        Compat.API.After(INSPECT_SAMPLE_INTERVAL, SampleItemLevel)
-    end
-
-    if showItemLevel then
-        local directItemLevel = GetDirectInspectItemLevel(unit)
-        if directItemLevel then
-            -- 直接拿到完整装等时, 若之前还有没跑完的取样循环, 一并作废
-            samplingGeneration[guid] = nil
+            -- 真正的空槽按 0 计入。已知有物品但装等仍未到时仅作临时显示, 下次悬停可重查
+            if bestLevel then
+                itemLevelCache:Store(guid, math.floor(bestLevel), pending)
+            end
             samplingGuid[guid] = nil
-            itemLevelCache:Store(guid, math.floor(directItemLevel))
-            RefreshTooltipsForGuid(guid)
-        else
-            generation = (samplingGeneration[guid] or 0) + 1
-            samplingGeneration[guid] = generation
-            samplingGuid[guid] = true
-            RefreshTooltipsForGuid(guid)
-            SampleItemLevel()
+            if attempts > 1 then
+                RefreshTooltipsForGuid(guid)
+            end
         end
+
+        samplingGuid[guid] = SampleItemLevel
+        SampleItemLevel()
     end
 
-    if showTalent and HasTalentUnlocked(unit) then
+    if unit and showTalent and HasTalentUnlocked(unit) then
         CacheTalentPoints(guid, unit)
     end
+
+    RefreshTooltipsForGuid(guid)
 end
 Module:RegisterEvent("INSPECT_READY")
 
