@@ -81,8 +81,8 @@ local TALENT_PENDING_WINDOW = TALENT_RETRY_COUNT * TALENT_RETRY_INTERVAL + 0.5
 -- 观察结果缓存: guid -> { 时间, 物品等级 } / guid -> { 时间, 主天赋文本 }
 local itemLevelCache = CreateGuidCache(ITEM_LEVEL_CACHE_TTL)
 local talentCache = CreateGuidCache(TALENT_CACHE_TTL)
--- 正在补查天赋的目标: guid -> 截止时间, 只影响 "..." 与 N/A 的判定
-local talentPending = {}
+-- 观察天赋共用客户端的当前目标。每轮补查独占一个表, 即使切回同一 GUID 也能识别旧回调
+local talentPending
 
 -- 悬停后还没发出观察请求的这段时间也要显示 "..." 而不是 N/A:
 -- 先闪一下 N/A 再跳成 "..." 会很突兀, 只要这个目标还能观察, 等待期就统一按"在等"处理
@@ -129,19 +129,11 @@ end
 -- 天赋缓存写入成功后顺带清掉待查标记
 local function StoreTalent(guid, text)
     talentCache:Store(guid, text)
-    talentPending[guid] = nil
+    talentPending = nil
 end
 
 local function IsTalentPending(guid)
-    local deadline = talentPending[guid]
-    if not deadline then
-        return false
-    end
-    if deadline <= GetTime() then
-        talentPending[guid] = nil
-        return false
-    end
-    return true
+    return talentPending and talentPending.guid == guid and GetTime() < talentPending.deadline
 end
 
 -- 天赋从 10 级开始解锁, 更低等级的目标不可能有天赋点, 不必观察
@@ -349,16 +341,29 @@ local function RefreshTooltipsForGuid(guid)
     end
 end
 
--- 补查窗口到期: 只有还是同一次等待时才收尾, 免得把后来发起的新等待一起清掉
-local function ExpireTalentPending(guid, deadline)
-    if talentPending[guid] ~= deadline or talentCache:Get(guid) then
+local function CancelTalentRetry()
+    if not talentPending then
         return
     end
-    talentPending[guid] = nil
+    local guid = talentPending.guid
+    talentPending = nil
     RefreshTooltipsForGuid(guid)
 end
 
-local function CacheTalentPoints(guid, unit, attempt)
+-- 包括观察面板或其他插件发起的观察, 在新结果到达之前就停止读取上一人的天赋
+function Module:OnLogin()
+    if not Compat.Caps.HAS_TALENT_POINTS then
+        return
+    end
+    if type(NotifyInspect) == "function" then
+        hooksecurefunc("NotifyInspect", CancelTalentRetry)
+    end
+    if type(ClearInspectPlayer) == "function" then
+        hooksecurefunc("ClearInspectPlayer", CancelTalentRetry)
+    end
+end
+
+local function CacheTalentPoints(guid, unit, pending)
     if not Compat.Caps.HAS_TALENT_POINTS or not unit then
         return
     end
@@ -370,24 +375,29 @@ local function CacheTalentPoints(guid, unit, attempt)
         return
     end
 
-    attempt = attempt or 0
     -- 数据还没到 (或目标已经出了观察范围): 先标成"在等", 让 tooltip 显示跳动的 "..."
     -- 只有第一次进入等待时算截止时间, 后面的补查不再顺延, 否则 "..." 会一直续期
-    if attempt == 0 then
-        local deadline = GetTime() + TALENT_PENDING_WINDOW
-        talentPending[guid] = deadline
+    if not pending then
+        pending = { guid = guid, deadline = GetTime() + TALENT_PENDING_WINDOW, attempts = 0 }
+        talentPending = pending
         RefreshTooltipsForGuid(guid)
 
         Compat.API.After(TALENT_PENDING_WINDOW, function()
-            ExpireTalentPending(guid, deadline)
+            if talentPending == pending then
+                CancelTalentRetry()
+            end
         end)
     end
 
-    if attempt < TALENT_RETRY_COUNT then
+    if pending.attempts < TALENT_RETRY_COUNT then
         Compat.API.After(TALENT_RETRY_INTERVAL, function()
+            if talentPending ~= pending or not IsTalentPending(guid) then
+                return
+            end
             local freshUnit = UnitTokenFromGUID(guid)
             if freshUnit then
-                CacheTalentPoints(guid, freshUnit, attempt + 1)
+                pending.attempts = pending.attempts + 1
+                CacheTalentPoints(guid, freshUnit, pending)
             end
         end)
     end
@@ -637,6 +647,9 @@ local function GetDirectInspectItemLevel(unit)
 end
 
 function Module:INSPECT_READY(guid)
+    -- 新结果取代上一轮观察, 即使这次目标无法解析或没有天赋也要作废旧回调
+    CancelTalentRetry()
+
     -- 不管是本插件还是暴雪观察面板发起的观察, 结果都收进缓存
     if pendingGuid == guid then
         pendingGuid = nil
@@ -766,10 +779,8 @@ local function PruneCachesOutsideGroup()
     talentCache:Prune(inGroup)
 
     -- 队伍已经换了, 还挂着的 "..." 没有意义
-    for guid in pairs(talentPending) do
-        if not inGroup[guid] then
-            talentPending[guid] = nil
-        end
+    if talentPending and not inGroup[talentPending.guid] then
+        CancelTalentRetry()
     end
 end
 
