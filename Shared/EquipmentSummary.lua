@@ -520,7 +520,7 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
 end
 
-function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel)
+function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel, iconStats)
     self.unit = unit
     self.slot = slot
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
@@ -539,16 +539,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
             itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         end
 
-        -- 属性图标只判断"有没有这项属性", 用 API 的装备自身数值即可, 不受附魔/宝石绿字影响
-        -- 必须走 Utils.GetItemStats: 它会补上 _SHORT 别名, 而图标定义按 _SHORT 键取值;
-        -- 5.x 的 GetItemStats 对爆击/急速/精通返回的键不带后缀, 直连会全部匹配失败
-        local stats = Utils.GetItemStats(itemLink)
-        if Module:GetConfig(CONFIG_STAT_ICON) then
-            self:ToggleStats(stats)
-        else
-            self:ToggleStats()
-        end
-
+        self:ToggleStats(iconStats)
         self.ItemLevel:SetText(itemLevel)
 
         if Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) then
@@ -819,10 +810,6 @@ end
 -- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
 local function RefreshOnItemLoad(frame, itemLink)
     local GetItemInfo = Compat.API.GetItemInfo
-    if not itemLink or (GetItemInfo and GetItemInfo(itemLink)) then
-        return
-    end
-
     local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
     local RequestLoadItemDataByID = Compat.API.RequestLoadItemDataByID
     if not (GetItemIDForItemInfo and RequestLoadItemDataByID) then
@@ -845,7 +832,7 @@ local function RefreshOnItemLoad(frame, itemLink)
     item:ContinueOnItemLoad(function()
         frame.loadingLinks[itemLink] = nil
         if GetItemInfo and GetItemInfo(itemLink) then
-            frame:Refresh()
+            frame:ScheduleDelayedRefresh()
         end
     end)
 end
@@ -933,15 +920,19 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
     }
 
     local showPvpStyle = Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE)
+    local includeStats = Module:GetConfig(CONFIG_ITEM_STATS)
+    local includeStatIcons = Module:GetConfig(CONFIG_STAT_ICON)
     local includeSets = Module:GetConfig(CONFIG_ITEM_SETS)
     local includeUnique = includeSets and Module:GetConfig(CONFIG_ITEM_SETS_UNIQUE)
 
     for i, entry in pairs(self.slots) do
         local link = GetInventoryItemLink(self.unit, i)
         if link then
-            RefreshOnItemLoad(self, link)
-
             local itemName, _, _, _, _, _, _, _, itemEquipLoc, _, _, _, _, _, _, setID = Compat.API.GetItemInfo(link)
+            if not itemName then
+                RefreshOnItemLoad(self, link)
+            end
+
             local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
             local tooltipInfo = GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(self.unit, i)
             local itemLevel, currentItemLevel, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -956,15 +947,16 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                 }
             end
 
-            -- 物品属性: 全部取 C_Item.GetItemStats (提示里的数值描述两端都不统一, 不解析)
-            local stats, pstat = Utils.GetItemStats(link)
-            if stats then
+            -- 图标和总计共用本次读取的属性。Utils 会为 5.x 的属性键补上图标需要的 _SHORT 别名。
+            local stats, primaryStat
+            if includeStats or includeStatIcons then
+                stats, primaryStat = Utils.GetItemStats(link)
+            end
+            if includeStats and stats then
                 for stat, value in pairs(stats) do
                     data.totalStats[stat] = (data.totalStats[stat] or 0) + value
                 end
-            end
-            if not data.primaryStat and pstat then
-                data.primaryStat = pstat
+                data.primaryStat = data.primaryStat or primaryStat
             end
 
             local info = Utils.GetItemEnhancements(link, tooltipInfo, itemName ~= nil, true)
@@ -1016,15 +1008,11 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                 end
             end
 
-            if Module.HAS_PVP_ITEM_LEVEL and showPvpStyle == 2 then
-                -- 使用 PvP 物品等级
-                entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-            elseif Module.HAS_PVP_ITEM_LEVEL and showPvpStyle == 1 and currentItemLevel == pvpItemLevel then
-                -- 随 PvP 状态动态调整
-                entry:SetItemFromUnitInventory(self.unit, i, link, pvpItemLevel or itemLevel)
-            else
-                entry:SetItemFromUnitInventory(self.unit, i, link, itemLevel)
+            local displayLevel = itemLevel
+            if showPvpStyle == 2 or (showPvpStyle == 1 and currentItemLevel == pvpItemLevel) then
+                displayLevel = pvpItemLevel or itemLevel
             end
+            entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil)
         else
             entry:Clear()
         end
