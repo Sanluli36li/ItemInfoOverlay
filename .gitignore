@@ -41,3 +41,6 @@ luac.out
 
 # Editor settings
 .vscode/
+
+# Local development tools
+/tools/
