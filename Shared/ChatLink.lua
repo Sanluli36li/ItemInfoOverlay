@@ -282,6 +282,7 @@ ChatFrame_AddMessageEventFilter("CHAT_MSG_GUILD_ITEM_LOOTED", chatFilter)       
 
 hooksecurefunc("GuildNewsButton_SetText", function(button, text_color, text, text1, text2, ...)
     if SanluliUtils then return end -- 如果SanluliUtils插件存在, 则不生效
+    if not Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE) then return end
     if not Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_APPLY_TO_GUILD_NEWS) then return end
 
     if text2 and type(text2) == "string" then
