@@ -109,6 +109,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     if Utils.GetItemUpgradeTrackColor then
         r, g, b = Utils.GetItemUpgradeTrackColor({
             itemLink = itemLink,
+            itemReady = itemName ~= nil,
             isPvP = isPvP,
             itemQuality = itemQuality,
             classID = classID,
@@ -118,8 +119,8 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
 
     local prefix = format("|cff%02x%02x%02x", r * 255, g * 255, b * 255)
 
-    -- 物品数据还没进客户端缓存时 (GetItemInfo 返回 nil) 颜色只是兜底值, 不写入缓存以免被固化
-    if itemName then
+    -- 基础数据或升级轨道尚未就绪时, 不能让兜底颜色挡住后续查询。
+    if itemName and not (Utils.GetItemUpgradeRetryTime and Utils.GetItemUpgradeRetryTime(itemLink)) then
         coloredItemLevelCache[cacheKey] = prefix
     end
 

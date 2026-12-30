@@ -93,9 +93,15 @@ local BONUS_ID_DATABASE = {
 
 -- 升级轨道信息按链接缓存 (该 API 开销较大)
 local itemUpgradeInfoCache = {}
+local UPGRADE_MISS_TTL = 1
 
 function Utils.InvalidateItemUpgradeCache()
     wipe(itemUpgradeInfoCache)
+end
+
+function Utils.GetItemUpgradeRetryTime(itemLink)
+    local cached = itemUpgradeInfoCache[itemLink]
+    return cached and cached.retryAt
 end
 
 local function IsLegacyTrackIgnored(itemUpgradeInfo)
@@ -110,23 +116,7 @@ local function IsLegacyBonusIgnored(bonusInfo)
         and bonusInfo.season < GetCurrentDisplaySeasonID()
 end
 
--- 装备: 优先问客户端, 拿不到再按 BonusID 判断
-local function GetEquippableTrackStringID(itemLink)
-    local itemUpgradeInfo = itemUpgradeInfoCache[itemLink]
-    if itemUpgradeInfo == nil then
-        -- 怀旧服没有 C_Item.GetItemUpgradeInfo, 缓存成 false 免得每次都重查
-        local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
-        itemUpgradeInfo = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
-        itemUpgradeInfoCache[itemLink] = itemUpgradeInfo or false
-    end
-
-    if itemUpgradeInfo and itemUpgradeInfo.trackStringID then
-        if not IsLegacyTrackIgnored(itemUpgradeInfo) then
-            return itemUpgradeInfo.trackStringID
-        end
-        return nil
-    end
-
+local function GetBonusTrackStringID(itemLink)
     local itemLinkData = Utils.GetItemLinkDataTable(itemLink)
     if itemLinkData and itemLinkData.bonusIDs then
         for _, bonusID in pairs(itemLinkData.bonusIDs) do
@@ -138,6 +128,34 @@ local function GetEquippableTrackStringID(itemLink)
     end
 
     return nil
+end
+
+-- 装备: 优先问客户端, 拿不到再按 BonusID 判断。轨道信息可能晚于物品基础数据就绪。
+local function GetEquippableTrackStringID(itemLink, itemReady)
+    local cached = itemUpgradeInfoCache[itemLink]
+    if cached and (not cached.retryAt or GetTime() < cached.retryAt) then
+        return cached.trackStringID
+    end
+
+    local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
+    local info = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
+    local trackStringID, retryAt
+    if info and info.trackStringID then
+        if not IsLegacyTrackIgnored(info) then
+            trackStringID = info.trackStringID
+        end
+    else
+        trackStringID = GetBonusTrackStringID(itemLink)
+        if not itemReady then
+            return trackStringID
+        end
+        if GetItemUpgradeInfo then
+            retryAt = GetTime() + UPGRADE_MISS_TTL
+        end
+    end
+
+    itemUpgradeInfoCache[itemLink] = { trackStringID = trackStringID, retryAt = retryAt }
+    return trackStringID
 end
 
 -- 珍玩 / 套装兑换物: 按鼠标提示里的难度行推断
@@ -171,7 +189,7 @@ function Utils.GetItemUpgradeTrackColor(info, r, g, b)
     local trackStringID
     local IsEquippableItem = Compat.API.IsEquippableItem
     if IsEquippableItem and IsEquippableItem(info.itemLink) then
-        trackStringID = GetEquippableTrackStringID(info.itemLink)
+        trackStringID = GetEquippableTrackStringID(info.itemLink, info.itemReady)
     elseif (Enum.ItemReagentSubclass and info.classID == Enum.ItemClass.Reagent and info.subclassID == Enum.ItemReagentSubclass.ContextToken)
         or (Enum.ItemMiscellaneousSubclass and info.classID == Enum.ItemClass.Miscellaneous and info.subclassID == Enum.ItemMiscellaneousSubclass.Junk and info.itemQuality >= Enum.ItemQuality.Epic) then
         trackStringID = GetTokenTrackStringID(info.itemLink)

@@ -356,6 +356,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
     -- 数据未载入时的渲染不完整, 不能记录, 否则 RefreshOnItemLoad 触发后的刷新会被跳过
     -- 渲染不完整时还要清掉上一次的记录: 浮层当前显示的并不是该链接的完整内容,
     -- 保留旧记录会让后续同链接的调用被"同链接跳过"误判 (空栏位/未载入物品时浮层为空)
+    self.renderedUntil = Utils.GetItemUpgradeRetryTime and Utils.GetItemUpgradeRetryTime(itemLink)
     if dataReady then
         self.renderedLink = itemLink
         self.renderedVersion = renderVersion
@@ -381,6 +382,7 @@ end
 local function ClearRenderedItem(overlay)
     overlay.renderedLink = nil
     overlay.renderedVersion = nil
+    overlay.renderedUntil = nil
     overlay.loadingLink = nil
     overlay:Hide()
 end
@@ -388,6 +390,7 @@ end
 -- 空格子只隐藏浮层, 再次放入同一件物品时仍需重画。
 local function IsRenderCurrent(overlay, itemLink)
     return overlay:IsShown() and overlay.renderedLink == itemLink and overlay.renderedVersion == renderVersion
+        and (not overlay.renderedUntil or GetTime() < overlay.renderedUntil)
 end
 
 function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
