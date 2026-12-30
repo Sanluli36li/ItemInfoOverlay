@@ -6,15 +6,47 @@ local Compat = ItemInfoOverlay.Compat
 --------------------
 --- 计算结果缓存
 --------------------
+-- 颜色和轨道分别按写入顺序淘汰最早的链接。同一链接更新时复用原位置。
+local ITEM_LINK_CACHE_LIMIT = 1000
+function Utils.CreateItemLinkCache()
+    local cache = {}
+    local entries, keys = {}, {}
+    local nextSlot = 1
+
+    function cache:Get(key)
+        return entries[key]
+    end
+
+    function cache:Store(key, value)
+        if entries[key] == nil then
+            local oldest = keys[nextSlot]
+            if oldest then
+                entries[oldest] = nil
+            end
+            keys[nextSlot] = key
+            nextSlot = nextSlot % ITEM_LINK_CACHE_LIMIT + 1
+        end
+        entries[key] = value
+    end
+
+    function cache:Clear()
+        wipe(entries)
+        wipe(keys)
+        nextSlot = 1
+    end
+
+    return cache
+end
+
 -- 装等染色缓存: 只存颜色前缀 (形如 "|cffa335ee"), 不存整段文本。
 -- 键为 物品链接 + isPvP: 传入的文本只影响拼接结果, 不参与颜色计算, 所以不必进键。
 -- 唯一的例外是低装等染色 (依赖传入的数字), 已在函数内提前判定, 不进这张表。
 -- 升级/附魔/宝石都会改变链接, 天然不存在脏数据。
-local coloredItemLevelCache = {}
+local coloredItemLevelCache = Utils.CreateItemLinkCache()
 local averageItemLevelCache = nil
 
 function Utils.InvalidateItemCaches()
-    wipe(coloredItemLevelCache)
+    coloredItemLevelCache:Clear()
     if Utils.InvalidateItemUpgradeCache then
         Utils.InvalidateItemUpgradeCache()
     end
@@ -80,7 +112,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
 
     -- 除低装等外, 颜色只由 链接 + isPvP + 颜色设置 决定, 与传入的文本无关
     local cacheKey = itemLink..(isPvP and "|P" or "")
-    local cached = coloredItemLevelCache[cacheKey]
+    local cached = coloredItemLevelCache:Get(cacheKey)
     if cached then
         return cached..tostring(itemLevel).."|r"
     end
@@ -121,7 +153,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
 
     -- 基础数据或升级轨道尚未就绪时, 不能让兜底颜色挡住后续查询。
     if itemName and not (Utils.GetItemUpgradeRetryTime and Utils.GetItemUpgradeRetryTime(itemLink)) then
-        coloredItemLevelCache[cacheKey] = prefix
+        coloredItemLevelCache:Store(cacheKey, prefix)
     end
 
     return prefix..tostring(itemLevel).."|r"

@@ -92,15 +92,15 @@ local BONUS_ID_DATABASE = {
 }
 
 -- 升级轨道信息按链接缓存 (该 API 开销较大)
-local itemUpgradeInfoCache = {}
+local itemUpgradeInfoCache = Utils.CreateItemLinkCache()
 local UPGRADE_MISS_TTL = 1
 
 function Utils.InvalidateItemUpgradeCache()
-    wipe(itemUpgradeInfoCache)
+    itemUpgradeInfoCache:Clear()
 end
 
 function Utils.GetItemUpgradeRetryTime(itemLink)
-    local cached = itemUpgradeInfoCache[itemLink]
+    local cached = itemUpgradeInfoCache:Get(itemLink)
     return cached and cached.retryAt
 end
 
@@ -132,7 +132,7 @@ end
 
 -- 装备: 优先问客户端, 拿不到再按 BonusID 判断。轨道信息可能晚于物品基础数据就绪。
 local function GetEquippableTrackStringID(itemLink, itemReady)
-    local cached = itemUpgradeInfoCache[itemLink]
+    local cached = itemUpgradeInfoCache:Get(itemLink)
     if cached and (not cached.retryAt or GetTime() < cached.retryAt) then
         return cached.trackStringID
     end
@@ -154,7 +154,7 @@ local function GetEquippableTrackStringID(itemLink, itemReady)
         end
     end
 
-    itemUpgradeInfoCache[itemLink] = { trackStringID = trackStringID, retryAt = retryAt }
+    itemUpgradeInfoCache:Store(itemLink, { trackStringID = trackStringID, retryAt = retryAt })
     return trackStringID
 end
 
