@@ -130,32 +130,33 @@ local function GetBonusTrackStringID(itemLink)
     return nil
 end
 
--- 装备: 优先问客户端, 拿不到再按 BonusID 判断。轨道信息可能晚于物品基础数据就绪。
-local function GetEquippableTrackStringID(itemLink, itemReady)
+-- 装备和兑换物的轨道都可能晚于基础数据就绪。解析函数的第二个返回值表示需要重查。
+local function GetCachedTrackStringID(itemLink, itemReady, resolve)
     local cached = itemUpgradeInfoCache:Get(itemLink)
     if cached and (not cached.retryAt or GetTime() < cached.retryAt) then
         return cached.trackStringID
     end
 
-    local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
-    local info = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
-    local trackStringID, retryAt
-    if info and info.trackStringID then
-        if not IsLegacyTrackIgnored(info) then
-            trackStringID = info.trackStringID
-        end
-    else
-        trackStringID = GetBonusTrackStringID(itemLink)
-        if not itemReady then
-            return trackStringID
-        end
-        if GetItemUpgradeInfo then
-            retryAt = GetTime() + UPGRADE_MISS_TTL
-        end
+    local trackStringID, retry = resolve(itemLink)
+    if retry and not itemReady then
+        return trackStringID
     end
-
+    local retryAt = retry and (GetTime() + UPGRADE_MISS_TTL) or nil
     itemUpgradeInfoCache:Store(itemLink, { trackStringID = trackStringID, retryAt = retryAt })
     return trackStringID
+end
+
+-- 装备: 优先问客户端, 拿不到再按 BonusID 判断。
+local function GetEquippableTrackStringID(itemLink)
+    local GetItemUpgradeInfo = Compat.API.GetItemUpgradeInfo
+    local info = GetItemUpgradeInfo and GetItemUpgradeInfo(itemLink)
+    if info and info.trackStringID then
+        if not IsLegacyTrackIgnored(info) then
+            return info.trackStringID
+        end
+        return nil
+    end
+    return GetBonusTrackStringID(itemLink), GetItemUpgradeInfo ~= nil
 end
 
 -- 珍玩 / 套装兑换物: 按鼠标提示里的难度行推断
@@ -164,20 +165,24 @@ local function GetTokenTrackStringID(itemLink)
     local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
     local line = tooltipInfo and tooltipInfo.lines and tooltipInfo.lines[2]
     if not line then
-        return nil
+        return nil, GetHyperlinkTooltipInfo ~= nil
     end
 
-    if line.leftText:find(PLAYER_DIFFICULTY6) then
-        return TRACK_STRING_ID_MYTH       -- 史诗难度 对应神话
-    elseif line.leftText:find(PLAYER_DIFFICULTY2) then
-        return TRACK_STRING_ID_HERO       -- 英雄难度 对应英雄
-    elseif line.leftText:find(PLAYER_DIFFICULTY3) then
-        return TRACK_STRING_ID_VETERAN    -- 随机团队 对应老兵
-    elseif line.type == Enum.TooltipDataLineType.ItemLevel then
+    local text = line.leftText
+    if not issecretvalue(text) and type(text) == "string" then
+        if PLAYER_DIFFICULTY6 and text:find(PLAYER_DIFFICULTY6, 1, true) then
+            return TRACK_STRING_ID_MYTH       -- 史诗难度 对应神话
+        elseif PLAYER_DIFFICULTY2 and text:find(PLAYER_DIFFICULTY2, 1, true) then
+            return TRACK_STRING_ID_HERO       -- 英雄难度 对应英雄
+        elseif PLAYER_DIFFICULTY3 and text:find(PLAYER_DIFFICULTY3, 1, true) then
+            return TRACK_STRING_ID_VETERAN    -- 随机团队 对应老兵
+        end
+    end
+    if not issecretvalue(line.type) and line.type == Enum.TooltipDataLineType.ItemLevel then
         return TRACK_STRING_ID_CHAMPION   -- 没有难度行, 直接进入物品等级: 普通难度 对应勇士
     end
 
-    return nil
+    return nil, true
 end
 
 -- 装等染色的升级轨道覆盖: 由 Utils.GetColoredItemLevelText 调用, 返回覆盖后的 r, g, b
@@ -189,10 +194,10 @@ function Utils.GetItemUpgradeTrackColor(info, r, g, b)
     local trackStringID
     local IsEquippableItem = Compat.API.IsEquippableItem
     if IsEquippableItem and IsEquippableItem(info.itemLink) then
-        trackStringID = GetEquippableTrackStringID(info.itemLink, info.itemReady)
+        trackStringID = GetCachedTrackStringID(info.itemLink, info.itemReady, GetEquippableTrackStringID)
     elseif (Enum.ItemReagentSubclass and info.classID == Enum.ItemClass.Reagent and info.subclassID == Enum.ItemReagentSubclass.ContextToken)
         or (Enum.ItemMiscellaneousSubclass and info.classID == Enum.ItemClass.Miscellaneous and info.subclassID == Enum.ItemMiscellaneousSubclass.Junk and info.itemQuality >= Enum.ItemQuality.Epic) then
-        trackStringID = GetTokenTrackStringID(info.itemLink)
+        trackStringID = GetCachedTrackStringID(info.itemLink, info.itemReady, GetTokenTrackStringID)
     end
 
     local isPvP = info.isPvP
