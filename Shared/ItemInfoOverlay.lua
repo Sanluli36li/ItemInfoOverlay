@@ -5,6 +5,7 @@ local Compat = ItemInfoOverlay.Compat
 local Utils = ItemInfoOverlay:GetModule("utils")
 local L = ItemInfoOverlay.Locale
 local SharedMedia = LibStub("LibSharedMedia-3.0")
+local issecretvalue = issecretvalue or function() return false end
 
 local CONFIG_ITEM_LEVEL = "itemLevel.enable"
 local CONFIG_ITEM_LEVEL_POINT = "itemLevel.point"
@@ -364,6 +365,18 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
     end
 end
 
+local function ClearItemLocation(overlay)
+    overlay.itemLocation = nil
+    overlay.itemGUID = nil
+    overlay.bagID = nil
+    overlay.slotID = nil
+end
+
+-- 空格子只隐藏浮层, 再次放入同一件物品时仍需重画。
+local function IsRenderCurrent(overlay, itemLink)
+    return overlay:IsShown() and overlay.renderedLink == itemLink and overlay.renderedVersion == renderVersion
+end
+
 function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.itemLocation = itemLocation
     self.itemLink = nil
@@ -378,25 +391,36 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
             return
         end
 
-        -- 性能优化: 同一链接的显示结果不会变化, 跳过重复的提示生成与计算
-        -- (读条后背包/银行批量重绘、BAG_UPDATE批量触发等场景下,
-        --  每个按钮会被携带相同链接反复调用, 此处直接跳过)
-        -- 注意: 栏位变空时浮层只是被隐藏, renderedLink 仍保留, 同链接再次出现时
-        -- 若直接跳过就不会重新显示 (银行切换标签页时尤其明显), 所以仅在仍显示时跳过
-        if self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
+        -- 同链接的不同物品可能有不同的绑定状态。位置对象也会被复用, 保存实际栏位值。
+        local GetItemGUID = Compat.API.GetItemGUID
+        local guid = GetItemGUID and GetItemGUID(itemLocation)
+        if issecretvalue(guid) then
+            guid = nil
+        end
+        local bag, slot
+        if itemLocation:IsBagAndSlot() then
+            bag, slot = itemLocation:GetBagAndSlot()
+        elseif itemLocation:IsEquipmentSlot() then
+            slot = itemLocation:GetEquipmentSlot()
+        end
+
+        -- 没有 GUID 时按位置判断。两者都取不到时不能确认来源, 保守重画。
+        if (guid or slot) and self.itemGUID == guid and self.bagID == bag and self.slotID == slot
+            and IsRenderCurrent(self, itemLink) then
             return
         end
+        self.itemGUID, self.bagID, self.slotID = guid, bag, slot
 
         local tooltipInfo
         local GetBagItemTooltipInfo = Compat.API.GetBagItemTooltipInfo
         local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
         local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
         -- 怀旧服没有 C_TooltipInfo, 拿不到提示数据时由下面走装等兜底
-        if itemLocation:IsBagAndSlot() and GetBagItemTooltipInfo then
-            tooltipInfo = GetBagItemTooltipInfo(itemLocation:GetBagAndSlot())
-        elseif itemLocation:IsEquipmentSlot() and GetInventoryItemTooltipInfo then
-            tooltipInfo = GetInventoryItemTooltipInfo("player", itemLocation:GetEquipmentSlot())
-        elseif GetHyperlinkTooltipInfo and itemLink then
+        if bag and GetBagItemTooltipInfo then
+            tooltipInfo = GetBagItemTooltipInfo(bag, slot)
+        elseif not bag and slot and GetInventoryItemTooltipInfo then
+            tooltipInfo = GetInventoryItemTooltipInfo("player", slot)
+        elseif GetHyperlinkTooltipInfo then
             tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
         end
 
@@ -418,14 +442,14 @@ end
 
 function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
     if itemLink then
-        self.itemLocation = nil
-        self.itemLink = itemLink
-        self.rollID = nil
-
-        -- 性能优化: 同链接且渲染版本未变时跳过 (见 SetItemFromLocation)
-        if self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
+        -- 只有上次也是纯链接来源才可复用, 不能沿用背包或掷骰提示里的绑定状态。
+        if self.itemLink == itemLink and IsRenderCurrent(self, itemLink) then
             return
         end
+
+        ClearItemLocation(self)
+        self.itemLink = itemLink
+        self.rollID = nil
 
         local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
         local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
@@ -447,7 +471,7 @@ end
 
 -- 掷骰窗口会复用同一个图标。重画时按本次 rollID 取提示, 保留掷骰物品专有的信息。
 function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, retry)
-    self.itemLocation = nil
+    ClearItemLocation(self)
     self.itemLink = nil
     self.rollID = rollID
 
@@ -474,7 +498,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, retry)
 end
 
 function IIOItemInfoOverlayMixin:Clear()
-    self.itemLocation = nil
+    ClearItemLocation(self)
     self.itemLink = nil
     self.rollID = nil
     self.renderedLink = nil
