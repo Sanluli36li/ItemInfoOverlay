@@ -53,6 +53,8 @@ local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+
 --   primary  true 表示按当前专精显示单项主属性 (正式服、熊猫人)
 --   color    数值颜色
 --   optional true 表示数值为 0 时整行省略
+--   showNegative 允许可选行显示负值
+--   valueFormat 直接格式化数值列，返回 nil 时显示占位符
 --   pctFormat 百分比格式化函数 (bonus, ctx)，同时决定提示中列出哪些转化率
 --   pctColor  百分比颜色, 达到递减阈值时改为黄色
 Module.STAT_DEF = { percentColumn = false, rows = {} }
@@ -66,9 +68,10 @@ Module.STAT_ICON_DEFS = {}
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
 
--- 正式服和熊猫人共用的百分比显示
+-- 正式服和熊猫人启用精通系数显示
 Module.HAS_MASTERY_COEFFICIENT = false
 
+-- 正式服、熊猫人和无限共用的单项百分比格式
 function Module.FormatPercent(bonus)
     return format("%.1f%%", bonus)
 end
@@ -135,7 +138,12 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
 
     local function appendRow(label, row, value, percentText)
         labels[#labels + 1] = "    "..label..": "
-        values[#values + 1] = value and format("|c%s%d|r", row.color or "ffffffff", value) or "--"
+        local pattern = "|c%s%d|r"
+        if row.valueFormat and value then
+            value = row.valueFormat(value)
+            pattern = "|c%s%s|r"
+        end
+        values[#values + 1] = value and format(pattern, row.color or "ffffffff", value) or "--"
         -- 精通下面可能还有多行没有百分比，保留空行高度以免底部对齐时串行。
         percents[#percents + 1] = percentText or " "
     end
@@ -158,7 +166,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
             local label = Utils.GetStatLabel(key)
             if label then
                 local value = totalStats[key] or 0
-                if not row.optional or value > 0 then
+                if not row.optional or value > 0 or (row.showNegative and value < 0) then
                     local percentText
                     if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                         -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
