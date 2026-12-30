@@ -8,7 +8,8 @@ local Compat = ItemInfoOverlay.Compat
 --------------------
 local INVALID_OVERLAY = {
     SetItemFromLocation = function() end,
-    SetItemFromLink = function() end
+    SetItemFromLink = function() end,
+    SetItemFromLootRoll = function() end
 }
 
 function Utils.GetItemInfoOverlay(frame, type)

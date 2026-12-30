@@ -367,6 +367,7 @@ end
 function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.itemLocation = itemLocation
     self.itemLink = nil
+    self.rollID = nil
 
     if itemLocation and itemLocation:IsValid() then
         local GetItemLink = Compat.API.GetItemLink
@@ -414,6 +415,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
     if itemLink then
         self.itemLocation = nil
         self.itemLink = itemLink
+        self.rollID = nil
 
         -- 性能优化: 同链接且渲染版本未变时跳过 (见 SetItemFromLocation)
         if self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
@@ -434,20 +436,52 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
 
         return itemLevel, itemLink, tooltipInfo
     else
-        self:Hide()
+        self:Clear()
     end
+end
+
+-- 掷骰窗口会复用同一个图标。重画时按本次 rollID 取提示, 保留掷骰物品专有的信息。
+function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, retry)
+    self.itemLocation = nil
+    self.itemLink = nil
+    self.rollID = rollID
+
+    local itemLink = rollID and GetLootRollItemLink and GetLootRollItemLink(rollID)
+    if not itemLink then
+        self:Clear()
+        -- 链接未就绪时还无法注册物品加载回调, 短暂等待一次。图标换了来源就作废。
+        if rollID and GetLootRollItemLink and not retry then
+            self.rollID = rollID
+            Compat.API.After(0.1, function()
+                if self.rollID == rollID then
+                    self:SetItemFromLootRoll(rollID, true)
+                end
+            end)
+        end
+        return
+    end
+
+    local GetLootRollItemTooltipInfo = Compat.API.GetLootRollItemTooltipInfo
+    local tooltipInfo = GetLootRollItemTooltipInfo and GetLootRollItemTooltipInfo(rollID)
+    local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+    self:SetItemData(itemLink, tooltipInfo, itemLevel or Utils.GetItemLevelFallback(itemLink), pvpItemLevel)
+    Module:RefreshOnItemLoad(self, itemLink)
 end
 
 function IIOItemInfoOverlayMixin:Clear()
     self.itemLocation = nil
     self.itemLink = nil
+    self.rollID = nil
     self.renderedLink = nil
+    self.renderedVersion = nil
     self.loadingLink = nil
     self:Hide()
 end
 
 function IIOItemInfoOverlayMixin:Refresh()
-    if self.itemLocation then
+    if self.rollID then
+        self:SetItemFromLootRoll(self.rollID)
+    elseif self.itemLocation then
         self:SetItemFromLocation(self.itemLocation)
     elseif self.itemLink then
         self:SetItemFromLink(self.itemLink)
@@ -489,10 +523,7 @@ function Module:CreateItemInfoOverlay(frame)
 
     local overlay = frame.ItemInfoOverlay
     overlay.frame = frame
-    -- 池化的浮层可能被其他按钮复用, 重置渲染记录
-    overlay.renderedLink = nil
-    overlay.renderedVersion = nil
-    overlay.loadingLink = nil
+    overlay:Clear()
 
     if frame.IconOverlay then
         overlay:SetAllPoints(frame.IconOverlay)
@@ -512,9 +543,9 @@ function Module:ReleaseItemInfoOverlay(frame)
             return
         end
 
+        frame.ItemInfoOverlay:Clear()
         frame.ItemInfoOverlay.frame = nil
         frame.ItemInfoOverlay.type = nil
-        frame.ItemInfoOverlay.loadingLink = nil
 
         pool:Release(frame.ItemInfoOverlay)
         frame.ItemInfoOverlay = nil
@@ -1052,18 +1083,11 @@ local function UpdateGroupLootFrames()
 
     for i = 1, 4 do
         local frame = _G["GroupLootFrame"..i]
-        if frame and frame.rollID then
-            if not enabled then
-                Module:ReleaseItemInfoOverlay(frame.IconFrame)
+        if frame and frame.IconFrame then
+            if enabled and frame.rollID and frame:IsShown() and GetLootRollItemLink then
+                Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemFromLootRoll(frame.rollID)
             else
-                -- 怀旧服没有 GetLootRollItemLink, 取不到链接就跳过
-                local itemLink = GetLootRollItemLink and GetLootRollItemLink(frame.rollID)
-                if itemLink then
-                    local GetLootRollItemTooltipInfo = Compat.API.GetLootRollItemTooltipInfo
-                    local tooltipInfo = GetLootRollItemTooltipInfo and GetLootRollItemTooltipInfo(frame.rollID)
-                    local itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-                    Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemData(itemLink, tooltipInfo, itemLevel)
-                end
+                Module:ReleaseItemInfoOverlay(frame.IconFrame)
             end
         end
     end
@@ -1162,22 +1186,13 @@ function Module:NEW_TOY_ADDED(itemID)
     end
 
     local itemToken = "|Hitem:"..itemID..":"
-    local refreshGroupLoot = false
     for overlay in pool:EnumerateActive() do
         if overlay.renderedLink and overlay.renderedLink:find(itemToken, 1, true) then
             overlay.renderedVersion = nil
             if overlay:IsVisible() then
-                if overlay.type == "GroupLootFrame" then
-                    refreshGroupLoot = true
-                else
-                    overlay:Refresh()
-                end
+                overlay:Refresh()
             end
         end
-    end
-    -- 团队拾取直接调用 SetItemData, 没有保存可供 Refresh 使用的物品位置或链接
-    if refreshGroupLoot then
-        self:RefreshGroupLootOverlays()
     end
 end
 if Compat.API.GetToyInfo then
