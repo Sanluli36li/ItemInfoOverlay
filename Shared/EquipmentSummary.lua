@@ -852,15 +852,18 @@ local function ParseItemSetBonus(tooltipInfo)
     local numItemSetBonus, maxItemSetBonus = 0, 0
     if tooltipInfo and tooltipInfo.lines then
         for _, line in ipairs(tooltipInfo.lines) do
-            if line.leftText and line.leftText:match(ITEM_SET_BONUS_PATTERN) then
-                if not line.leftText:match(ITEM_SET_BONUS_GRAY_PATTERN) then
-                    numItemSetBonus = numItemSetBonus + 1
-                end
+            if line.leftText and line.leftText:match(ITEM_SET_BONUS_GRAY_PATTERN) then
+                maxItemSetBonus = maxItemSetBonus + 1
+            elseif line.leftText and line.leftText:match(ITEM_SET_BONUS_PATTERN) then
+                numItemSetBonus = numItemSetBonus + 1
                 maxItemSetBonus = maxItemSetBonus + 1
             end
         end
     end
-    return numItemSetBonus, maxItemSetBonus
+    -- 没读到任何效果时状态未知, 保留件数的默认颜色。
+    if maxItemSetBonus > 0 then
+        return { numItemSetBonus, maxItemSetBonus }
+    end
 end
 
 local function EnsureGemItemLoaded(frame, gemID)
@@ -994,7 +997,10 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                         data.itemSets[setID] = 1
                         data.numItemSets = data.numItemSets + 1
                     end
-                    data.itemSetsBonus[setID] = { ParseItemSetBonus(tooltipInfo) }
+                    -- 同套装共用效果状态, 只在尚未读到有效结果时尝试下一件。
+                    if not data.itemSetsBonus[setID] then
+                        data.itemSetsBonus[setID] = ParseItemSetBonus(tooltipInfo)
+                    end
                 end
 
                 local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = Utils.GetItemUniquenessByID(link)
