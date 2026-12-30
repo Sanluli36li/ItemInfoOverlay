@@ -58,15 +58,33 @@ end
 -- 玩具箱查询缓存 (学习到新玩具时由 NEW_TOY_ADDED 事件失效)
 local toyInfoCache = {}
 local playerToyCache = {}
+local toyInfoCacheCount = 0
+local TOY_INFO_CACHE_LIMIT = 500
+
+function Utils.InvalidateToyCaches()
+    wipe(toyInfoCache)
+    wipe(playerToyCache)
+    toyInfoCacheCount = 0
+end
 
 function Utils.GetToyInfoCached(itemID)
+    local GetToyInfo = Compat.API.GetToyInfo
+    if not GetToyInfo or not itemID then
+        return nil
+    end
+
     local cached = toyInfoCache[itemID]
     if cached ~= nil then
         return cached or nil
     end
-    local GetToyInfo = Compat.API.GetToyInfo
-    local info = GetToyInfo and GetToyInfo(itemID)
+
+    -- 普通物品也会缓存查询结果, 达到上限后连同对应的收藏状态一起清理。
+    if toyInfoCacheCount >= TOY_INFO_CACHE_LIMIT then
+        Utils.InvalidateToyCaches()
+    end
+    local info = GetToyInfo(itemID)
     toyInfoCache[itemID] = info or false
+    toyInfoCacheCount = toyInfoCacheCount + 1
     return info
 end
 
@@ -78,11 +96,6 @@ function Utils.PlayerHasToyCached(itemID)
     local has = PlayerHasToy(itemID)
     playerToyCache[itemID] = has
     return has
-end
-
-function Utils.InvalidateToyCaches()
-    wipe(toyInfoCache)
-    wipe(playerToyCache)
 end
 
 --------------------
