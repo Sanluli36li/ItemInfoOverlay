@@ -520,7 +520,7 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
 end
 
-function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel, iconStats)
+function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel, iconStats, isPvP)
     self.unit = unit
     self.slot = slot
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
@@ -536,7 +536,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
         end
 
         if itemLevel and Module:GetConfig(CONFIG_ITEM_LEVEL_COLOR) then
-            itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink)
+            itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
         end
 
         self:ToggleStats(iconStats)
@@ -1008,11 +1008,11 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                 end
             end
 
-            local displayLevel = itemLevel
-            if showPvpStyle == 2 or (showPvpStyle == 1 and currentItemLevel == pvpItemLevel) then
-                displayLevel = pvpItemLevel or itemLevel
-            end
-            entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil)
+            -- 只有实际显示 PvP 装等时才用 PvP 轨道色, 没有 PvP 装等的装备仍用普通色。
+            local usePvPLevel = pvpItemLevel ~= nil
+                and (showPvpStyle == 2 or (showPvpStyle == 1 and currentItemLevel == pvpItemLevel))
+            local displayLevel = usePvPLevel and pvpItemLevel or itemLevel
+            entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil, usePvPLevel)
         else
             entry:Clear()
         end
