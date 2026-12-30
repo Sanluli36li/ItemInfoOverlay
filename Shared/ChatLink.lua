@@ -12,9 +12,8 @@ local CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ITEM_TYPE = "hyperlinkEnhance.displa
 local CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_SOCKETS = "hyperlinkEnhance.displaySockets"
 local CONFIG_CHAT_HYPERLINK_ENHANCE_APPLY_TO_GUILD_NEWS = "hyperlinkEnhance.applyToGuildNews"
 
--- "物品等级 %d" => "物品等级 %d+", 提前算好: 既避免每条消息每个链接重复拼一遍,
--- 也避免 gsub 的第二个返回值 (替换次数) 被当成 strfind 的 init 参数传进去
-local ITEM_LEVEL_PATTERN = ITEM_LEVEL:gsub("%%d", "%%d+")
+-- 仅在缺少结构化装等时尝试整行匹配, 避免把 PvP 装等当成普通装等。
+local ITEM_LEVEL_PATTERN = "^"..ITEM_LEVEL:gsub("%%d", "(%%d+)").."$"
 
 local TOOLTIP_CACHE_LIMIT = 300
 local tooltipCache = {}
@@ -22,25 +21,31 @@ local tooltipCacheCount = 0
 
 -- 同一个物品链接解析出的 tooltip 数据是稳定的, 按 itemString 缓存:
 -- C_TooltipInfo.GetHyperlink 会把整个 tooltip 构造一遍, 每条聊天消息每个链接都调一次开销很大
-local function GetItemTooltipData(itemLink, metaData)
+local function GetItemTooltipData(itemLink, metaData, expectsItemLevel)
     local data = tooltipCache[metaData]
     if data then
         return data
     end
 
-    -- 怀旧服没有 C_TooltipInfo, 拿不到数据就不做链接增强
+    -- 没有 C_TooltipInfo 时仍可从物品链接获取装等
     local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
     if not (GetHyperlinkTooltipInfo and Enum and Enum.TooltipDataType) then
         return
     end
 
     local tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
-    if not tooltipInfo or tooltipInfo.type ~= Enum.TooltipDataType.Item or not tooltipInfo.lines then
+    if not tooltipInfo or tooltipInfo.type ~= Enum.TooltipDataType.Item or not (tooltipInfo.lines and tooltipInfo.lines[1]) then
         -- 没拿到有效数据时不缓存, 之后还能再试
         return
     end
 
     data = { canUse = true }
+    if expectsItemLevel then
+        local level = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
+        if level and level > 0 then
+            data.itemLevel = level
+        end
+    end
     for _, line in ipairs(tooltipInfo.lines) do
         if line.type == Enum.TooltipDataLineType.ItemBinding then
             data.bonding = line.bonding
@@ -53,16 +58,23 @@ local function GetItemTooltipData(itemLink, metaData)
                 data.socketIcons[#data.socketIcons + 1] = string.format("Interface\\ItemSocketingFrame\\UI-EmptySocket-%s", line.socketType)
             end
         elseif line.type == Enum.TooltipDataLineType.UsageRequirement
+            and Enum.TooltipDataUsageRequirementType
             and line.requirementType == Enum.TooltipDataUsageRequirementType.RaceClass
             and line.usable == false then
             -- 职业/种族限制不可用
             data.canUse = false
-        elseif line.leftText and strfind(line.leftText, ITEM_LEVEL_PATTERN) then
-            local i, j = strfind(line.leftText, "%d+")
-            if i then
-                data.itemLevel = tonumber(strsub(line.leftText, i, j)) or data.itemLevel
+        elseif expectsItemLevel and not data.itemLevel and not data.textLevel and line.leftText then
+            local text = line.leftText:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+            local level = tonumber(text:match(ITEM_LEVEL_PATTERN))
+            if level and level > 0 then
+                data.textLevel = level
             end
         end
+    end
+
+    -- 装备提示可能只加载了部分行, 下次遇到同一链接时重新获取。
+    if expectsItemLevel and Compat.Caps.HAS_TOOLTIP_ITEM_LEVEL and not (data.itemLevel or data.textLevel) then
+        return data
     end
 
     if tooltipCacheCount >= TOOLTIP_CACHE_LIMIT then
@@ -92,13 +104,18 @@ local function HandleItemLink(itemLink)
     local canUse = true
     local sockets = ""
 
-    local tooltipData = GetItemTooltipData(itemLink, metaData)
+    local isCosmetic = Compat.API.IsCosmeticItem and Compat.API.IsCosmeticItem(itemLink)
+    local expectsItemLevel = not isCosmetic and (
+        classID == Enum.ItemClass.Weapon or
+        classID == Enum.ItemClass.Armor or
+        classID == Enum.ItemClass.Profession or
+        (classID == Enum.ItemClass.Gem and subclassID == Enum.ItemGemSubclass.Artifactrelic) or
+        (classID == Enum.ItemClass.Miscellaneous and subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic)
+    )
+    local tooltipData = GetItemTooltipData(itemLink, metaData, expectsItemLevel)
     if tooltipData then
         bonding = tooltipData.bonding
         canUse = tooltipData.canUse
-        if tooltipData.itemLevel then
-            itemLevel = tooltipData.itemLevel
-        end
         if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_SOCKETS) and tooltipData.socketIcons then
             for _, icon in ipairs(tooltipData.socketIcons) do
                 sockets = sockets.."|T"..icon..":12:12:0:0|t"
@@ -176,8 +193,7 @@ local function HandleItemLink(itemLink)
     end
 
     -- 物品染色
-    local IsCosmeticItem = Compat.API.IsCosmeticItem
-    if IsCosmeticItem and IsCosmeticItem(itemLink) then
+    if isCosmetic then
         -- 装饰品
         color = "ffff80ff"
     elseif bondingKind == "account" or bondingKind == "wue" then
@@ -188,15 +204,12 @@ local function HandleItemLink(itemLink)
         color = "ffff2020"
     end
 
-    -- 物品等级 (仅武器、护甲、专业装备展示物品等级; 并排除装饰品)
-    if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ITEM_LEVEL) and (
-        classID == Enum.ItemClass.Weapon or                                                                                                         -- 武器
-        classID == Enum.ItemClass.Armor or                                                                                                          -- 护甲
-        classID == Enum.ItemClass.Profession or                                                                                                     -- 专业装备
-        (classID == Enum.ItemClass.Gem and subclassID == Enum.ItemGemSubclass.Artifactrelic) or                                                     -- 神器圣物
-        (classID == Enum.ItemClass.Miscellaneous and subclassID == Enum.ItemMiscellaneousSubclass.Junk and itemQuality >= Enum.ItemQuality.Epic)    -- 杂项->垃圾 (史诗品质以上) (套装兑换物)
-    ) and not (IsCosmeticItem and IsCosmeticItem(itemLink)) then
-        displayItemName = itemLevel..":"..displayItemName
+    if expectsItemLevel and Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ITEM_LEVEL) then
+        local level = tooltipData and tooltipData.itemLevel
+            or Utils.GetItemLevelFallback(itemLink, nil, (tooltipData and tooltipData.textLevel) or itemLevel)
+        if level then
+            displayItemName = level..":"..displayItemName
+        end
     end
 
     local newItemLink = "|c"..color.."|Hitem:"..metaData.."|h["..displayItemName..suffix.."]|h|r"

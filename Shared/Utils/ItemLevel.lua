@@ -29,7 +29,7 @@ end
 
 -- 装等兜底: 部分客户端(如无限)的物品提示不显示物品等级, 提示里取不到时改从物品数据取
 -- 顺序: 具体物品位置的当前装等 -> 详细物品装等(计入升级/传家宝缩放) -> 物品基础信息兜底
-function Utils.GetItemLevelFallback(itemLink, itemLocation)
+function Utils.GetItemLevelFallback(itemLink, itemLocation, knownLevel)
     local GetCurrentItemLevel = Compat.API.GetCurrentItemLevel
     if itemLocation and GetCurrentItemLevel then
         local ok, itemLevel = pcall(GetCurrentItemLevel, itemLocation)
@@ -46,12 +46,12 @@ function Utils.GetItemLevelFallback(itemLink, itemLocation)
         end
     end
 
-    local GetItemInfo = Compat.API.GetItemInfo
-    if itemLink and GetItemInfo then
-        local _, _, _, itemLevel = GetItemInfo(itemLink)
-        if type(itemLevel) == "number" and not issecretvalue(itemLevel) and itemLevel > 0 then
-            return itemLevel
-        end
+    -- 调用方已经读过提示文本或基础信息时, 复用已有的值。
+    if not issecretvalue(knownLevel) and knownLevel == nil and itemLink and Compat.API.GetItemInfo then
+        knownLevel = select(4, Compat.API.GetItemInfo(itemLink))
+    end
+    if type(knownLevel) == "number" and not issecretvalue(knownLevel) and knownLevel > 0 then
+        return knownLevel
     end
 end
 
