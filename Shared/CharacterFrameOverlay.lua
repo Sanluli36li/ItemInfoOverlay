@@ -306,27 +306,23 @@ function IIOCharacterFrameItemInfoOverlayMixin:UpdateLines()
         return
     end
 
-    local point, relativeTo, relativePoint, offsetX, offsetY
-
     if firstLine then
-        point, relativeTo, relativePoint, offsetX, offsetY = firstLine:GetPointByName(self.side)
-
-        local halfHeight
+        local point, relativeTo, relativePoint, offsetX = firstLine:GetPointByName(self.side)
+        -- 每次从栏位偏移重新计算, 避免重复刷新时累加。插槽单独占第一行时不使用装等偏移。
+        local offsetY = self.offsetY or 0
         if firstLine == self.ItemLevel then
-            halfHeight = Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2
-        else
-            halfHeight = Module:GetConfig(CONFIG_SOCKET_ICON_SIZE) / 2
+            offsetY = offsetY + Module:GetConfig("itemLevel.offsetY")
         end
 
         if hasEnchant then
             -- 两行: 第一行上移, 附魔挪到下方
-            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, halfHeight + 1 + (self.offsetY or 0))
-        else
-            firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, self.offsetY or 0)
+            local sizeKey = firstLine == self.ItemLevel and CONFIG_ITEM_LEVEL_FONT_SIZE or CONFIG_SOCKET_ICON_SIZE
+            offsetY = offsetY + Module:GetConfig(sizeKey) / 2 + 1
         end
+        firstLine:SetPoint(point, relativeTo, relativePoint, offsetX, offsetY)
     end
 
-    point, relativeTo, relativePoint, offsetX, offsetY = self.Enchant:GetPointByName(self.side)
+    local point, relativeTo, relativePoint, offsetX = self.Enchant:GetPointByName(self.side)
     if firstLine and hasEnchant then
         self.Enchant:SetPoint(point, relativeTo, relativePoint, offsetX, - (Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE) / 2) - 1 + (self.offsetY or 0))
     else
