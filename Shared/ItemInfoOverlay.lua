@@ -136,7 +136,38 @@ function IIOItemInfoOverlayMixin:UpdateAppearance()
     end
 end
 
-function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
+-- 掷骰链接和物品提示可能分批到达。每个来源只排一个定时器, 回收或换物品后旧回调失效。
+local RETRY_DELAYS = { 0.1, 0.2, 0.4, 0.8 }
+local function ScheduleOverlayRetry(overlay, field, refresh)
+    local retry = overlay[field] or { attempt = 0 }
+    overlay[field] = retry
+    local delay = RETRY_DELAYS[retry.attempt + 1]
+    if retry.pending or not delay or not Compat.API.After then
+        return
+    end
+
+    retry.attempt = retry.attempt + 1
+    retry.pending = true
+    Compat.API.After(delay, function()
+        if overlay[field] == retry then
+            retry.pending = false
+            refresh(overlay)
+        end
+    end)
+end
+
+local function RetryTooltip(overlay)
+    overlay.renderedVersion = nil
+    if not overlay:IsVisible() then
+        overlay.tooltipRetry = nil
+    elseif overlay.itemLocation then
+        overlay:SetItemFromLocation(overlay.itemLocation, true)
+    else
+        overlay:Refresh()
+    end
+end
+
+function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel, tooltipExpected)
     local itemLevelText
     local itemTypeText
     local itemBondingText
@@ -352,11 +383,20 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
     self:Show()
 
-    -- 仅在物品数据完整载入时记录渲染状态:
-    -- 数据未载入时的渲染不完整, 不能记录, 否则 RefreshOnItemLoad 触发后的刷新会被跳过
-    -- 渲染不完整时还要清掉上一次的记录: 浮层当前显示的并不是该链接的完整内容,
-    -- 保留旧记录会让后续同链接的调用被"同链接跳过"误判 (空栏位/未载入物品时浮层为空)
     self.renderedUntil = Utils.GetItemUpgradeRetryTime and Utils.GetItemUpgradeRetryTime(itemLink)
+    -- 基础数据未到时走物品加载回调。仅在客户端支持提示接口且提示暂缺时补查。
+    if dataReady and type == "item" and tooltipExpected
+        and not (tooltipInfo and tooltipInfo.lines and tooltipInfo.lines[1]) then
+        ScheduleOverlayRetry(self, "tooltipRetry", RetryTooltip)
+        if not self.tooltipRetry.pending then
+            -- 自动重试用尽后, 限制同一按钮的高频更新, 仍允许下一次正常刷新恢复。
+            local retryAt = GetTime() + 1
+            self.renderedUntil = math.min(self.renderedUntil or retryAt, retryAt)
+        end
+    else
+        self.tooltipRetry = nil
+    end
+
     if dataReady then
         self.renderedLink = itemLink
         self.renderedVersion = renderVersion
@@ -380,6 +420,7 @@ local function ClearLootRoll(overlay)
 end
 
 local function ClearRenderedItem(overlay)
+    overlay.tooltipRetry = nil
     overlay.renderedLink = nil
     overlay.renderedVersion = nil
     overlay.renderedUntil = nil
@@ -393,7 +434,8 @@ local function IsRenderCurrent(overlay, itemLink)
         and (not overlay.renderedUntil or GetTime() < overlay.renderedUntil)
 end
 
-function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
+function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation, retryingTooltip)
+    local fromLocation = self.itemLocation ~= nil
     self.itemLocation = itemLocation
     self.itemLink = nil
     ClearLootRoll(self)
@@ -403,7 +445,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         local itemLink = GetItemLink and GetItemLink(itemLocation)
         if not itemLink then
             -- 延迟刷新时格子可能还有效但链接尚未就绪, 保留位置供后续刷新重试。
-            self:Hide()
+            ClearRenderedItem(self)
             return
         end
 
@@ -421,13 +463,21 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
         end
 
         -- 没有 GUID 时按位置判断。两者都取不到时不能确认来源, 保守重画。
-        if (guid or slot) and self.itemGUID == guid and self.bagID == bag and self.slotID == slot
-            and IsRenderCurrent(self, itemLink) then
+        local sameItem = fromLocation and self.itemGUID == guid and self.bagID == bag and self.slotID == slot
+            and self.renderedLink == itemLink
+        if not sameItem then
+            self.tooltipRetry = nil
+            if retryingTooltip then
+                -- 位置对象已被原地改写, 等按钮自身的更新绑定新物品。
+                ClearRenderedItem(self)
+                return
+            end
+        elseif (guid or slot) and IsRenderCurrent(self, itemLink) then
             return
         end
         self.itemGUID, self.bagID, self.slotID = guid, bag, slot
 
-        local tooltipInfo
+        local tooltipInfo, tooltipExpected = nil, true
         local GetBagItemTooltipInfo = Compat.API.GetBagItemTooltipInfo
         local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
         local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
@@ -438,6 +488,8 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
             tooltipInfo = GetInventoryItemTooltipInfo("player", slot)
         elseif GetHyperlinkTooltipInfo then
             tooltipInfo = GetHyperlinkTooltipInfo(itemLink)
+        else
+            tooltipExpected = false
         end
 
         local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -446,20 +498,22 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
             itemLevel = Utils.GetItemLevelFallback(itemLink, itemLocation)
         end
 
-        self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
+        self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel, tooltipExpected)
 
         Module:RefreshOnItemLoad(self, itemLink)
 
         return itemLevel, itemLink, tooltipInfo
     else
-        self:Hide()
+        ClearRenderedItem(self)
     end
 end
 
 function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
     if itemLink then
         -- 只有上次也是纯链接来源才可复用, 不能沿用背包或掷骰提示里的绑定状态。
-        if self.itemLink == itemLink and IsRenderCurrent(self, itemLink) then
+        if self.itemLink ~= itemLink then
+            self.tooltipRetry = nil
+        elseif IsRenderCurrent(self, itemLink) then
             return
         end
 
@@ -475,7 +529,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
             -- 无限等客户端的物品提示不显示装等, 走物品数据兜底
             itemLevel = Utils.GetItemLevelFallback(itemLink)
         end
-        self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel)
+        self:SetItemData(itemLink, tooltipInfo, itemLevel, pvpItemLevel, GetHyperlinkTooltipInfo ~= nil)
 
         Module:RefreshOnItemLoad(self, itemLink)
 
@@ -483,27 +537,6 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
     else
         self:Clear()
     end
-end
-
--- 拿到链接前还无法注册物品加载回调。每轮只排一个定时器, 重试用尽后仍可主动刷新。
-local ROLL_RETRY_DELAYS = { 0.1, 0.2, 0.4, 0.8 }
-local function ScheduleLootRollRetry(overlay)
-    local retry = overlay.rollRetry or { attempt = 0 }
-    local delay = ROLL_RETRY_DELAYS[retry.attempt + 1]
-    if retry.pending or not delay then
-        return
-    end
-
-    overlay.rollRetry = retry
-    retry.attempt = retry.attempt + 1
-    retry.pending = true
-    Compat.API.After(delay, function()
-        -- 浮层被回收后即使又分配给同一个 rollID, 旧回调也必须失效。
-        if overlay.rollRetry == retry then
-            retry.pending = false
-            overlay:Refresh()
-        end
-    end)
 end
 
 -- 掷骰窗口会复用同一个图标。重画时按本次 rollID 取提示, 保留掷骰物品专有的信息。
@@ -520,12 +553,13 @@ function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, rollFrame)
         self.rollID = rollID
         self.rollFrame = rollFrame
         self.rollRetry = nil
+        self.tooltipRetry = nil
     end
 
     local itemLink = GetLootRollItemLink(rollID)
     if not itemLink then
         ClearRenderedItem(self)
-        ScheduleLootRollRetry(self)
+        ScheduleOverlayRetry(self, "rollRetry", self.Refresh)
         return
     end
 
@@ -533,7 +567,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, rollFrame)
     local GetLootRollItemTooltipInfo = Compat.API.GetLootRollItemTooltipInfo
     local tooltipInfo = GetLootRollItemTooltipInfo and GetLootRollItemTooltipInfo(rollID)
     local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
-    self:SetItemData(itemLink, tooltipInfo, itemLevel or Utils.GetItemLevelFallback(itemLink), pvpItemLevel)
+    self:SetItemData(itemLink, tooltipInfo, itemLevel or Utils.GetItemLevelFallback(itemLink), pvpItemLevel, GetLootRollItemTooltipInfo ~= nil)
     Module:RefreshOnItemLoad(self, itemLink)
 end
 
@@ -545,6 +579,10 @@ function IIOItemInfoOverlayMixin:Clear()
 end
 
 function IIOItemInfoOverlayMixin:Refresh()
+    -- 主动刷新可以提前取得完整提示, 高频按钮更新仍复用定时器等待期间的显示。
+    if self.tooltipRetry then
+        self.renderedVersion = nil
+    end
     if self.rollID then
         self:SetItemFromLootRoll(self.rollID, self.rollFrame)
     elseif self.itemLocation then
