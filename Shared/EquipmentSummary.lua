@@ -1254,6 +1254,7 @@ local function UpdateSummaryPoints()
     end
 
     if preview then
+        IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Show()
         IIOEquipmentSummaryPlayerFrame:SetParent(SettingsPanel)
         IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", SettingsPanel, "TOPRIGHT", 2, 0)
@@ -1264,6 +1265,8 @@ local function UpdateSummaryPoints()
             IIOEquipmentSummaryPlayerFrame:Show()
             IIOEquipmentSummaryPlayerFrame:SetParent(IIOEquipmentSummaryInspectFrame)
             IIOEquipmentSummaryPlayerFrame:SetPoint("TOPLEFT", IIOEquipmentSummaryInspectFrame, "TOPRIGHT", 2, 0)
+        else
+            IIOEquipmentSummaryPlayerFrame:Hide()
         end
 
         if PaperDollFrame:IsVisible() then
@@ -1290,8 +1293,8 @@ local function UpdateSummaryPoints()
         IIOEquipmentSummaryInspectFrame:Hide()
         IIOEquipmentSummaryPlayerFrame:Hide()
     end
-
 end
+Module.UpdateSummaryPoints = UpdateSummaryPoints
 
 IIOEquipmentSummarySettingPreviewMixin = {}
 

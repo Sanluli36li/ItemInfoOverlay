@@ -47,6 +47,10 @@ local function refreshEquipmentSummary()
     IIOEquipmentSummaryInspectFrame:Refresh()
 end
 
+local function updateSummaryPoints()
+    ItemInfoOverlay.Modules.equipmentSummary.UpdateSummaryPoints()
+end
+
 local function refreshItemLevelModules()
     refreshItemInfoOverlay()
     refreshCharacterFrame()
@@ -875,7 +879,8 @@ local function BuildEquipmentSummarySettings()
             name = L["equipmentSummary.player.title"],
             tooltip = L["equipmentSummary.player.tooltip"],
             key = "equipmentSummary.player.enable",
-            default = true
+            default = true,
+            onValueChanged = updateSummaryPoints
         },
         {
             -- 观察时显示装备总览
@@ -884,7 +889,8 @@ local function BuildEquipmentSummarySettings()
             name = L["equipmentSummary.inspect.title"],
             tooltip = L["equipmentSummary.inspect.tooltip"],
             key = "equipmentSummary.inspect.enable",
-            default = true
+            default = true,
+            onValueChanged = updateSummaryPoints
         },
         {
             -- 风格
