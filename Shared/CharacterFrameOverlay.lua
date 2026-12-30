@@ -943,43 +943,62 @@ end)
 --------------------
 
 local isLoaded = false
+local inspectInitialized = false
+
+local function UpdateInspectFrame()
+    if issecretvalue(InspectFrame.unit) or not InspectFrame.unit then
+        pendingInspectAverage = nil
+        InspectModelFrame.ItemLevelOverlay:SetText()
+        return
+    end
+
+    UpdateInspectAverage(InspectFrame.unit)
+    Module:UpdateAllInspectSlot()
+end
+
+local function InitializeInspectFrame()
+    if inspectInitialized or not InspectFrame or not InspectModelFrame then
+        return
+    end
+    if not Utils.HookInspectPaperDollUpdate(UpdateInspectFrame) then
+        return
+    end
+
+    for slotID, slot in pairs(EQUIPMENT_SLOTS) do
+        local overlay = Module:CreateItemInfoOverlay(_G[INSPECT_PREFIX..slot.name..SLOT_SUFFIX], slotID)
+        if overlay then
+            function overlay:GetUnit()
+                return InspectFrame.unit
+            end
+        end
+    end
+
+    local label = InspectModelFrame:CreateFontString(nil, "OVERLAY", "GameTooltipText")
+    InspectModelFrame.ItemLevelOverlay = label
+    label:SetFont(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
+    label:SetShadowOffset(1, -1)
+    label:SetPoint("BOTTOM", InspectModelFrame, "BOTTOM", 0, 20)
+    inspectInitialized = true
+end
 
 function Module:AfterLogin()
     for slotID, _ in pairs(EQUIPMENT_SLOTS) do
         Module:CreateItemInfoOverlay(_G[CHARACTER_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX], slotID)
     end
     isLoaded = true
+
+    -- 其他插件可能已在本插件注册 ADDON_LOADED 前载入观察界面。
+    if Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("Blizzard_InspectUI") then
+        InitializeInspectFrame()
+        if inspectInitialized and InspectFrame:IsVisible() then
+            UpdateInspectFrame()
+        end
+    end
 end
 
 function Module:ADDON_LOADED(AddOnName)
     if AddOnName == "Blizzard_InspectUI" then
-        -- 观察界面载入
-        for slotID, _ in pairs(EQUIPMENT_SLOTS) do
-            local overlay = Module:CreateItemInfoOverlay(_G[INSPECT_PREFIX..EQUIPMENT_SLOTS[slotID].name..SLOT_SUFFIX], slotID)
-            if overlay then
-                function overlay:GetUnit()
-                    return InspectFrame.unit
-                end
-            end
-        end
-
-        InspectModelFrame.ItemLevelOverlay = InspectModelFrame:CreateFontString(nil, "OVERLAY", "GameTooltipText")
-
-        InspectModelFrame.ItemLevelOverlay:SetFont(Module:GetConfig(CONFIG_ITEM_LEVEL_FONT), Module:GetConfig(CONFIG_ITEM_LEVEL_FONT_SIZE), "OUTLINE")
-        InspectModelFrame.ItemLevelOverlay:SetShadowOffset(1, -1)
-
-        InspectModelFrame.ItemLevelOverlay:SetPoint("BOTTOM", InspectModelFrame, "BOTTOM", 0, 20)
-
-        Utils.HookInspectPaperDollUpdate(function ()
-            if issecretvalue(InspectFrame.unit) or not InspectFrame.unit then
-                pendingInspectAverage = nil
-                InspectModelFrame.ItemLevelOverlay:SetText()
-                return
-            end
-
-            UpdateInspectAverage(InspectFrame.unit)
-            Module:UpdateAllInspectSlot()
-        end)
+        InitializeInspectFrame()
     end
 end
 Module:RegisterEvent("ADDON_LOADED")

@@ -1319,26 +1319,43 @@ PaperDollFrame:HookScript("OnHide", function(self)
     UpdateSummaryPoints()
 end)
 
+local inspectInitialized = false
+
+local function UpdateInspectSummary()
+    if not issecretvalue(InspectFrame.unit) and InspectFrame.unit then
+        IIOEquipmentSummaryInspectFrame:SetUnit(InspectFrame.unit)
+    end
+    UpdateSummaryPoints()
+end
+
+local function InitializeInspectSummary()
+    if inspectInitialized or not InspectFrame then
+        return
+    end
+    if not Utils.HookInspectPaperDollUpdate(UpdateInspectSummary) then
+        return
+    end
+
+    IIOEquipmentSummaryInspectFrame:UpdateAppearance()
+    hooksecurefunc(InspectFrame, "Hide", UpdateSummaryPoints)
+    inspectInitialized = true
+end
+
 function Module:AfterLogin()
     IIOEquipmentSummaryPlayerFrame:UpdateAppearance()
     IIOEquipmentSummaryPlayerFrame:SetUnit("player")
+
+    if Compat.API.IsAddOnLoaded and Compat.API.IsAddOnLoaded("Blizzard_InspectUI") then
+        InitializeInspectSummary()
+        if inspectInitialized and InspectFrame:IsVisible() then
+            UpdateInspectSummary()
+        end
+    end
 end
 
 function Module:ADDON_LOADED(AddOnName)
     if AddOnName == "Blizzard_InspectUI" then
-        IIOEquipmentSummaryInspectFrame:UpdateAppearance()
-
-        Utils.HookInspectPaperDollUpdate(function ()
-            if InspectFrame.unit then
-                IIOEquipmentSummaryInspectFrame:SetUnit(InspectFrame.unit)
-            end
-
-            UpdateSummaryPoints()
-        end)
-
-        hooksecurefunc(InspectFrame, "Hide", function ()
-            UpdateSummaryPoints()
-        end)
+        InitializeInspectSummary()
     end
 end
 Module:RegisterEvent("ADDON_LOADED")
