@@ -372,6 +372,19 @@ local function ClearItemLocation(overlay)
     overlay.slotID = nil
 end
 
+local function ClearLootRoll(overlay)
+    overlay.rollID = nil
+    overlay.rollFrame = nil
+    overlay.rollRetry = nil
+end
+
+local function ClearRenderedItem(overlay)
+    overlay.renderedLink = nil
+    overlay.renderedVersion = nil
+    overlay.loadingLink = nil
+    overlay:Hide()
+end
+
 -- 空格子只隐藏浮层, 再次放入同一件物品时仍需重画。
 local function IsRenderCurrent(overlay, itemLink)
     return overlay:IsShown() and overlay.renderedLink == itemLink and overlay.renderedVersion == renderVersion
@@ -380,7 +393,7 @@ end
 function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     self.itemLocation = itemLocation
     self.itemLink = nil
-    self.rollID = nil
+    ClearLootRoll(self)
 
     if itemLocation and itemLocation:IsValid() then
         local GetItemLink = Compat.API.GetItemLink
@@ -449,7 +462,7 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
 
         ClearItemLocation(self)
         self.itemLink = itemLink
-        self.rollID = nil
+        ClearLootRoll(self)
 
         local GetHyperlinkTooltipInfo = Compat.API.GetHyperlinkTooltipInfo
         local tooltipInfo = GetHyperlinkTooltipInfo and GetHyperlinkTooltipInfo(itemLink)
@@ -469,27 +482,51 @@ function IIOItemInfoOverlayMixin:SetItemFromLink(itemLink)
     end
 end
 
--- 掷骰窗口会复用同一个图标。重画时按本次 rollID 取提示, 保留掷骰物品专有的信息。
-function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, retry)
-    ClearItemLocation(self)
-    self.itemLink = nil
-    self.rollID = rollID
-
-    local itemLink = rollID and GetLootRollItemLink and GetLootRollItemLink(rollID)
-    if not itemLink then
-        self:Clear()
-        -- 链接未就绪时还无法注册物品加载回调, 短暂等待一次。图标换了来源就作废。
-        if rollID and GetLootRollItemLink and not retry then
-            self.rollID = rollID
-            Compat.API.After(0.1, function()
-                if self.rollID == rollID then
-                    self:SetItemFromLootRoll(rollID, true)
-                end
-            end)
-        end
+-- 拿到链接前还无法注册物品加载回调。每轮只排一个定时器, 重试用尽后仍可主动刷新。
+local ROLL_RETRY_DELAYS = { 0.1, 0.2, 0.4, 0.8 }
+local function ScheduleLootRollRetry(overlay)
+    local retry = overlay.rollRetry or { attempt = 0 }
+    local delay = ROLL_RETRY_DELAYS[retry.attempt + 1]
+    if retry.pending or not delay then
         return
     end
 
+    overlay.rollRetry = retry
+    retry.attempt = retry.attempt + 1
+    retry.pending = true
+    Compat.API.After(delay, function()
+        -- 浮层被回收后即使又分配给同一个 rollID, 旧回调也必须失效。
+        if overlay.rollRetry == retry then
+            retry.pending = false
+            overlay:Refresh()
+        end
+    end)
+end
+
+-- 掷骰窗口会复用同一个图标。重画时按本次 rollID 取提示, 保留掷骰物品专有的信息。
+function IIOItemInfoOverlayMixin:SetItemFromLootRoll(rollID, rollFrame)
+    if not rollID or not GetLootRollItemLink
+        or (rollFrame and (not rollFrame:IsShown() or rollFrame.rollID ~= rollID or rollFrame.IconFrame ~= self.frame)) then
+        self:Clear()
+        return
+    end
+
+    if self.rollID ~= rollID or self.rollFrame ~= rollFrame then
+        ClearItemLocation(self)
+        self.itemLink = nil
+        self.rollID = rollID
+        self.rollFrame = rollFrame
+        self.rollRetry = nil
+    end
+
+    local itemLink = GetLootRollItemLink(rollID)
+    if not itemLink then
+        ClearRenderedItem(self)
+        ScheduleLootRollRetry(self)
+        return
+    end
+
+    self.rollRetry = nil
     local GetLootRollItemTooltipInfo = Compat.API.GetLootRollItemTooltipInfo
     local tooltipInfo = GetLootRollItemTooltipInfo and GetLootRollItemTooltipInfo(rollID)
     local itemLevel, _, pvpItemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
@@ -500,16 +537,13 @@ end
 function IIOItemInfoOverlayMixin:Clear()
     ClearItemLocation(self)
     self.itemLink = nil
-    self.rollID = nil
-    self.renderedLink = nil
-    self.renderedVersion = nil
-    self.loadingLink = nil
-    self:Hide()
+    ClearLootRoll(self)
+    ClearRenderedItem(self)
 end
 
 function IIOItemInfoOverlayMixin:Refresh()
     if self.rollID then
-        self:SetItemFromLootRoll(self.rollID)
+        self:SetItemFromLootRoll(self.rollID, self.rollFrame)
     elseif self.itemLocation then
         self:SetItemFromLocation(self.itemLocation)
     elseif self.itemLink then
@@ -1134,7 +1168,7 @@ local function UpdateGroupLootFrames()
         local frame = _G["GroupLootFrame"..i]
         if frame and frame.IconFrame then
             if enabled and frame.rollID and frame:IsShown() and GetLootRollItemLink then
-                Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemFromLootRoll(frame.rollID)
+                Utils.GetItemInfoOverlay(frame.IconFrame, "GroupLootFrame"):SetItemFromLootRoll(frame.rollID, frame)
             else
                 Module:ReleaseItemInfoOverlay(frame.IconFrame)
             end
