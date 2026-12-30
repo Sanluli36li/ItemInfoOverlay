@@ -626,6 +626,14 @@ end
 -- 最长等待约 1.5 秒, 避免真实空槽导致持续扫描。首次采样在 INSPECT_READY 内立即执行
 local INSPECT_RETRY_DELAYS = { 0.05, 0.05, 0.15, 0.25, 0.25, 0.25, 0.25, 0.25 }
 
+local function MatchesInspectTarget(unit, guid)
+    if issecretvalue(unit) or not unit then
+        return false
+    end
+    local currentGuid = UnitGUID(unit)
+    return not issecretvalue(currentGuid) and currentGuid == guid
+end
+
 function Module:INSPECT_READY(guid)
     -- 新结果取代上一轮观察, 即使这次目标无法解析或没有天赋也要作废旧回调
     CancelTalentRetry()
@@ -654,11 +662,16 @@ function Module:INSPECT_READY(guid)
             if samplingGuid[guid] ~= SampleItemLevel then
                 return
             end
-            local currentGuid = UnitGUID(unit)
-            if not issecretvalue(currentGuid) and currentGuid ~= guid then
-                samplingGuid[guid] = nil
-                RefreshTooltipsForGuid(guid)
-                return
+            -- mouseover 可能已换人。尝试从队伍等其他单位重新定位, 无法确认身份就停止采样。
+            if not MatchesInspectTarget(unit, guid) then
+                local replacement = UnitTokenFromGUID(guid)
+                if not MatchesInspectTarget(replacement, guid) then
+                    unit = nil
+                    samplingGuid[guid] = nil
+                    RefreshTooltipsForGuid(guid)
+                    return
+                end
+                unit = replacement
             end
 
             local itemLevel, complete, pending = Utils.GetUnitAverageItemLevel(unit)
