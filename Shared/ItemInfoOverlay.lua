@@ -1041,20 +1041,25 @@ end
 -- 银行
 do
     -- 经典服(1.15.x/2.5.x/5.5.x)的银行: 只有 BankFrameItemButton_Update(button), 按钮本身没有 ItemLocation
+    local classicBankButtons = setmetatable({}, { __mode = "k" })
+    local function UpdateClassicBankButton(button)
+        if not Module:GetConfig("frames.blizzard.bank") then
+            Utils.GetItemInfoOverlay(button, false)
+        else
+            local bag = button:GetParent():GetID()
+            local slot = button:GetID()
+            Utils.GetItemInfoOverlay(button, "Bank"):SetItemFromLocation(ItemLocation:CreateFromBagAndSlot(bag, slot))
+        end
+    end
+
     if type(BankFrameItemButton_Update) == "function" then
         hooksecurefunc("BankFrameItemButton_Update", function(button)
             -- 过滤银行背包栏
             if button.isBag then
                 return
             end
-
-            local bag = button:GetParent():GetID()
-            local slot = button:GetID()
-            if not Module:GetConfig("frames.blizzard.bank") then
-                Utils.GetItemInfoOverlay(button, false)
-            else
-                Utils.GetItemInfoOverlay(button, "Bank"):SetItemFromLocation(ItemLocation:CreateFromBagAndSlot(bag, slot))
-            end
+            classicBankButtons[button] = true
+            UpdateClassicBankButton(button)
         end)
     end
 
@@ -1075,12 +1080,27 @@ do
     if BankPanel and BankPanel.RefreshAllItemsForSelectedTab then
         hooksecurefunc(BankPanel, "RefreshAllItemsForSelectedTab", BankPanelUpdateItems)
     end
+
+    function Module:RefreshBankOverlays()
+        if BankPanel and BankPanel.EnumerateValidItems and BankPanel:IsVisible() then
+            BankPanelUpdateItems(BankPanel)
+        end
+        for button in pairs(classicBankButtons) do
+            if button:IsVisible() then
+                UpdateClassicBankButton(button)
+            end
+        end
+    end
 end
 
 -- 装备选择器: EquipmentFlyout 只在 Cata/Mists 客户端加载 (Vanilla/TBC 的 toc 里没有 EquipmentFlyout.xml)
 -- TODO(classic): 经典旧世 / TBC 没有装备选择器, MoP 可以原样沿用下面的逻辑
 local function UpdateEquipmentFlyoutOverlays()
-    local flyoutSettings = EquipmentFlyoutFrame.button:GetParent().flyoutSettings
+    local parent = EquipmentFlyoutFrame.button and EquipmentFlyoutFrame.button:GetParent()
+    local flyoutSettings = parent and parent.flyoutSettings
+    if not flyoutSettings or not EquipmentFlyoutFrame.buttons then
+        return
+    end
     for _, button in ipairs(EquipmentFlyoutFrame.buttons) do
         if not Module:GetConfig("frames.blizzard.equipmentFlyout") then
             Utils.GetItemInfoOverlay(button, false)
@@ -1108,14 +1128,37 @@ if type(EquipmentFlyout_UpdateItems) == "function" then
     hooksecurefunc("EquipmentFlyout_UpdateItems", UpdateEquipmentFlyoutOverlays)
 end
 
--- 商人界面
-hooksecurefunc("MerchantFrameItem_UpdateQuality", function(button, link, isBound)
-    if not Module:GetConfig("frames.blizzard.merchant") then
-        Utils.GetItemInfoOverlay(button.ItemButton, false)
-    else
-        Utils.GetItemInfoOverlay(button.ItemButton, "Merchant"):SetItemFromLink(link)
+function Module:RefreshEquipmentFlyoutOverlays()
+    if EquipmentFlyoutFrame and EquipmentFlyoutFrame:IsVisible() then
+        UpdateEquipmentFlyoutOverlays()
     end
-end)
+end
+
+-- 商人界面
+do
+    -- 商品、回购列表和最近回购按钮共用这个钩子。关闭浮层期间翻页也要更新链接。
+    local merchantLinks = setmetatable({}, { __mode = "k" })
+    local function UpdateMerchantButton(button, link)
+        if not Module:GetConfig("frames.blizzard.merchant") then
+            Utils.GetItemInfoOverlay(button, false)
+        else
+            Utils.GetItemInfoOverlay(button, "Merchant"):SetItemFromLink(link)
+        end
+    end
+
+    hooksecurefunc("MerchantFrameItem_UpdateQuality", function(row, link)
+        merchantLinks[row.ItemButton] = link
+        UpdateMerchantButton(row.ItemButton, link)
+    end)
+
+    function Module:RefreshMerchantOverlays()
+        for button, link in pairs(merchantLinks) do
+            if button:IsVisible() then
+                UpdateMerchantButton(button, link)
+            end
+        end
+    end
+end
 
 -- 邮件列表: 邮件里的附件被收走后, InboxFrame_Update 只隐藏 IconBorder/IconOverlay,
 -- 不会重设品质, 浮层锚在按钮上不会跟着按钮一起消失, 所以每次刷新后按实际附件重新对齐

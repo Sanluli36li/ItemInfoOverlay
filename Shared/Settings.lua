@@ -1348,8 +1348,11 @@ local function BuildFrameSettings()
             key = "itemInfoOverlay.frames.blizzard.bank",
             default = true,
             onValueChanged = function(value)
-                if not value then
-                    ItemInfoOverlay:GetModule("itemInfoOverlay"):DisableItemInfoOverlayByType("Bank")
+                local module = ItemInfoOverlay:GetModule("itemInfoOverlay")
+                if value then
+                    module:RefreshBankOverlays()
+                else
+                    module:DisableItemInfoOverlayByType("Bank")
                 end
             end
         },
@@ -1362,8 +1365,11 @@ local function BuildFrameSettings()
             key = "itemInfoOverlay.frames.blizzard.equipmentFlyout",
             default = true,
             onValueChanged = function(value)
-                if not value then
-                    ItemInfoOverlay:GetModule("itemInfoOverlay"):DisableItemInfoOverlayByType("EquipmentFlyout")
+                local module = ItemInfoOverlay:GetModule("itemInfoOverlay")
+                if value then
+                    module:RefreshEquipmentFlyoutOverlays()
+                else
+                    module:DisableItemInfoOverlayByType("EquipmentFlyout")
                 end
             end
         },
@@ -1376,8 +1382,11 @@ local function BuildFrameSettings()
             key = "itemInfoOverlay.frames.blizzard.merchant",
             default = true,
             onValueChanged = function(value)
-                if not value then
-                    ItemInfoOverlay:GetModule("itemInfoOverlay"):DisableItemInfoOverlayByType("Merchant")
+                local module = ItemInfoOverlay:GetModule("itemInfoOverlay")
+                if value then
+                    module:RefreshMerchantOverlays()
+                else
+                    module:DisableItemInfoOverlayByType("Merchant")
                 end
             end
         },
