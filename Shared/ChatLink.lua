@@ -78,12 +78,15 @@ end
 
 local function HandleItemLink(itemLink)
     local color, metaData, itemName = itemLink:match("\124c([\\a-zA-Z0-9:]+)\124Hitem:([^\124]+)\124h(%b[])\124h\124r")
-    local sourceItemName = strsub(itemName, 2, -2)
-    local sourceItemNameWithoutIcon = sourceItemName:gsub("\124.*", "")
     local name, _, itemQuality, itemLevel, itemMinLevel, itemType, itemSubType, _, itemEquipLoc, itemTexture, _, classID, subclassID, bindType, expacID, setID, isCraftingReagent = Compat.API.GetItemInfo(itemLink)
-    local displayItemName = sourceItemNameWithoutIcon
 
     if not name then return end
+
+    -- 保留品质图标等后缀, 直接拼接以免物品名中的 % 被当成 gsub 替换指令。
+    local sourceItemName = strsub(itemName, 2, -2)
+    local suffixStart = strfind(sourceItemName, "|", 1, true)
+    local displayItemName = suffixStart and strsub(sourceItemName, 1, suffixStart - 1) or sourceItemName
+    local suffix = suffixStart and strsub(sourceItemName, suffixStart) or ""
 
     local bonding
     local canUse = true
@@ -196,7 +199,7 @@ local function HandleItemLink(itemLink)
         displayItemName = itemLevel..":"..displayItemName
     end
 
-    local newItemLink = "|c"..color.."|H".."item:"..metaData.."|h".."["..sourceItemName:gsub(sourceItemNameWithoutIcon:gsub("[%(%)%.%%%+%-%*%?%[%^%$%]]", "%%%1"), displayItemName).."]".."|h".."|r"
+    local newItemLink = "|c"..color.."|Hitem:"..metaData.."|h["..displayItemName..suffix.."]|h|r"
 
     -- 物品图标
     if Module:GetConfig(CONFIG_CHAT_HYPERLINK_ENHANCE_DISPLAY_ICON) and itemTexture then
