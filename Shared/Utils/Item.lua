@@ -301,8 +301,15 @@ local UNIQUENESS_NAMES = {}
 function Utils.GetItemUniquenessByID(itemInfo)
     local GetItemIDForItemInfo = Compat.API.GetItemIDForItemInfo
     local id = GetItemIDForItemInfo and GetItemIDForItemInfo(itemInfo)
-    if id and DOUBLE_UNIQUENESS_DATABASE[id] and UNIQUENESS_NAMES[DOUBLE_UNIQUENESS_DATABASE[id][2]] then
-        return true, UNIQUENESS_NAMES[DOUBLE_UNIQUENESS_DATABASE[id][2]], DOUBLE_UNIQUENESS_DATABASE[id][1], DOUBLE_UNIQUENESS_DATABASE[id][2]
+    local extra = id and DOUBLE_UNIQUENESS_DATABASE[id]
+    if extra then
+        local limit, categoryID = extra[1], extra[2]
+        if not UNIQUENESS_NAMES[categoryID] then
+            Utils.PreloadUniquenessInfo()
+        end
+        if UNIQUENESS_NAMES[categoryID] then
+            return true, UNIQUENESS_NAMES[categoryID], limit, categoryID
+        end
     end
 
     local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
@@ -311,7 +318,7 @@ function Utils.GetItemUniquenessByID(itemInfo)
     end
 end
 
--- 预载入装备唯一信息名称, 由 AfterLogin 调用
+-- 仅在统计双唯一物品时补查类别名称。未取得名称时保留后续重试机会。
 function Utils.PreloadUniquenessInfo()
     local GetItemUniquenessByID = Compat.API.GetItemUniquenessByID
     if GetItemUniquenessByID then

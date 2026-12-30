@@ -939,7 +939,9 @@ local function EnsureGemItemLoaded(frame, gemID)
     local gemItem = Item:CreateFromItemID(gemID)
     gemItem:ContinueOnItemLoad(function()
         frame.loadingGems[gemID] = nil
-        frame:ScheduleDelayedRefresh()
+        if Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS) then
+            frame:ScheduleDelayedRefresh()
+        end
     end)
 end
 
@@ -982,6 +984,7 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
     }
 
     local showPvpStyle = Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_ITEM_LEVEL_STYLE)
+    local includeEnhancements = Module:GetConfig(CONFIG_ENCHANT_AND_SOCKETS)
     local includeStats = Module:GetConfig(CONFIG_ITEM_STATS)
     local includeStatIcons = Module:GetConfig(CONFIG_STAT_ICON)
     local includeSets = Module:GetConfig(CONFIG_ITEM_SETS)
@@ -1032,49 +1035,51 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
                 end
             end
 
-            local info = Utils.GetItemEnhancements(link, tooltipInfo, itemName ~= nil, true)
-            if not itemName then
-                data.enchantsUnknown = true
-            elseif Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
-                data.maxEnchantNum = data.maxEnchantNum + 1
-                if info.hasEnchant == nil then
+            if includeEnhancements then
+                local info = Utils.GetItemEnhancements(link, tooltipInfo, itemName ~= nil, true)
+                if not itemName then
                     data.enchantsUnknown = true
-                elseif info.hasEnchant then
-                    data.hasEnchantNum = data.hasEnchantNum + 1
-                end
-            end
-
-            if Compat.Caps.HAS_ITEM_SOCKETS then
-                -- 任一件装备的孔数未知时, 整套装备的总孔数也未知
-                if data.socketNum and info.socketCount then
-                    data.socketNum = data.socketNum + info.socketCount
-                else
-                    data.socketNum = nil
-                end
-                data.gemNum = data.gemNum + (info.gemCount or 0)
-                if info.gemIDs then
-                    for _, gemID in pairs(info.gemIDs) do
-                        EnsureGemItemLoaded(self, gemID)
+                elseif Utils.ItemCanEnchant(itemLevel, itemEquipLoc) then
+                    data.maxEnchantNum = data.maxEnchantNum + 1
+                    if info.hasEnchant == nil then
+                        data.enchantsUnknown = true
+                    elseif info.hasEnchant then
+                        data.hasEnchantNum = data.hasEnchantNum + 1
                     end
                 end
-            end
 
-            if includeSets then
-                if setID then
-                    if data.itemSets[setID] then
-                        data.itemSets[setID] = data.itemSets[setID] + 1
+                if Compat.Caps.HAS_ITEM_SOCKETS then
+                    -- 任一件装备的孔数未知时, 整套装备的总孔数也未知
+                    if data.socketNum and info.socketCount then
+                        data.socketNum = data.socketNum + info.socketCount
                     else
-                        data.itemSets[setID] = 1
-                        data.numItemSets = data.numItemSets + 1
+                        data.socketNum = nil
                     end
-                    -- 同套装共用效果状态, 只在尚未读到有效结果时尝试下一件。
-                    if not data.itemSetsBonus[setID] then
-                        data.itemSetsBonus[setID] = ParseItemSetBonus(tooltipInfo)
+                    data.gemNum = data.gemNum + (info.gemCount or 0)
+                    if info.gemIDs then
+                        for _, gemID in pairs(info.gemIDs) do
+                            EnsureGemItemLoaded(self, gemID)
+                        end
                     end
                 end
+            end
 
+            if includeSets and setID then
+                if data.itemSets[setID] then
+                    data.itemSets[setID] = data.itemSets[setID] + 1
+                else
+                    data.itemSets[setID] = 1
+                    data.numItemSets = data.numItemSets + 1
+                end
+                -- 同套装共用效果状态, 只在尚未读到有效结果时尝试下一件。
+                if not data.itemSetsBonus[setID] then
+                    data.itemSetsBonus[setID] = ParseItemSetBonus(tooltipInfo)
+                end
+            end
+
+            if includeUnique then
                 local isUnique, limitCategoryName, limitCategoryCount, limitCategoryID = Utils.GetItemUniquenessByID(link)
-                if includeUnique and isUnique and limitCategoryID and limitCategoryCount > 1 then
+                if isUnique and limitCategoryID and limitCategoryCount > 1 then
                     if data.itemUnique[limitCategoryID] then
                         data.itemUnique[limitCategoryID][1] = data.itemUnique[limitCategoryID][1] + 1
                     else

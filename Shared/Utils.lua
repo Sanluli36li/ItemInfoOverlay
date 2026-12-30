@@ -34,9 +34,6 @@ function Utils:AfterLogin()
         Utils.UpdateMasteryCoefficient()
     end
 
-    -- 预载入装备唯一信息名称
-    Utils.PreloadUniquenessInfo()
-
     self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
     self:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
 end
