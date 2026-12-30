@@ -6,7 +6,7 @@ local Module = ItemInfoOverlay:GetModule("equipmentSummary")
 Module.REFRESH_ON_INSPECT_READY = true
 
 -- 属性行沿用无限服那一套: 力量/敏捷/智力 + 耐力/精神 + 法术强度(或法术伤害/法术治疗) + 攻击强度
---                             + 命中/爆击/破甲 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性
+--                             + 命中/爆击 + 防御等级/躲闪/招架 + 每5秒回蓝 + 五系抗性
 -- 经典旧世没有的属性值恒为 0, optional 行会自动省略
 Module.STAT_DEF = {
     percentColumn = false,
@@ -23,7 +23,6 @@ Module.STAT_DEF = {
         -- 输出向副属性
         { key = "ITEM_MOD_HIT_RATING_SHORT", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", optional = true },
-        { key = "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT", color = "ff00ff00", optional = true },
         -- 生存向副属性
         { key = "ITEM_MOD_DEFENSE_SKILL_RATING", color = "ff00ff00", optional = true },
         { key = "ITEM_MOD_DODGE_RATING", color = "ff00ff00", optional = true },
@@ -52,8 +51,8 @@ Module.STAT_ICON_DEFS = {
     { "ITEM_MOD_HIT_RATING_SHORT", "ITEM_MOD_MANA_REGENERATION" },
     -- 生存向: 躲闪(坦) / 精神(治疗) / 精准(近战) / 急速(法系), 四者互斥
     { "ITEM_MOD_DODGE_RATING", "ITEM_MOD_SPIRIT_SHORT", "ITEM_MOD_EXPERTISE_RATING_SHORT", "ITEM_MOD_HASTE_RATING_SHORT" },
-    -- 反击向: 招架(坦) / 爆击 / 破甲
-    { "ITEM_MOD_PARRY_RATING", "ITEM_MOD_CRIT_RATING_SHORT", "ITEM_MOD_ARMOR_PENETRATION_RATING_SHORT" },
+    -- 招架(坦) / 爆击
+    { "ITEM_MOD_PARRY_RATING", "ITEM_MOD_CRIT_RATING_SHORT" },
 }
 
 -- 设置面板预览用的装备: 经典旧世数据库里存在的传说武器
