@@ -46,14 +46,14 @@ local ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT = ITEM_UPGRADE_PVP_ITEM_LEVEL_STAT_FOR
 local ITEM_SET_BONUS_PATTERN = ITEM_SET_BONUS:gsub("%%s", "(.+)")
 local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+%%)"):gsub("%%s", "(.+)")
 
--- 属性统计: 每个版本一套行定义, 由 Standard/Forever 的补充文件填 Module.STAT_DEF
+-- 属性统计: 每个版本一套行定义, 由版本文件填 Module.STAT_DEF
 -- percentColumn  是否需要百分比列
 -- rows           行定义, 字段:
 --   key      采集键, 与 C_Item.GetItemStats 返回的键名一致, 否则读到的恒为 0
 --   primary  true 表示按当前专精显示单项主属性 (正式服、熊猫人)
 --   color    数值颜色
 --   optional true 表示数值为 0 时整行省略
---   pctFormat 百分比格式化函数 (bonus, ctx); 无限没有装等换算曲线, 不提供
+--   pctFormat 百分比格式化函数 (bonus, ctx)，同时决定提示中列出哪些转化率
 --   pctColor  百分比颜色, 达到递减阈值时改为黄色
 Module.STAT_DEF = { percentColumn = false, rows = {} }
 
@@ -65,7 +65,19 @@ Module.STAT_ICON_DEFS = {}
 -- 正式服独有的能力, 由 Flavors/Standard/EquipmentSummary.lua 打开
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
-Module.HAS_MASTERY_COEFFICIENT = false     -- 精通按专精系数显示 (GetMasteryEffect)
+
+-- 正式服和熊猫人共用的精通显示
+Module.HAS_MASTERY_COEFFICIENT = false
+
+-- 首项始终是装备贡献的精通，正式服已计算递减。括号内再展示专精效果和倍率。
+function Module.FormatMasteryPercent(bonus, ctx)
+    local coefficient = ctx.masteryCoefficient
+    if not coefficient or coefficient == 1 then
+        return format("%.1f%%", bonus)
+    end
+    local color = ctx.masteryCoefficientStale and "ffffff00" or "ff9d9d9d"
+    return format("%.1f%% |cffffffff(%.1f%%|r |c%s×%.2f|r|cffffffff)|r", bonus, bonus * coefficient, color, coefficient)
+end
 
 -- 无限独有的行为, 由 Flavors/Camelot/EquipmentSummary.lua 打开
 Module.USE_FULL_UNIT_NAME = false          -- 角色名带区服/账号后缀, 需要完整显示
@@ -120,7 +132,8 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
     local function appendRow(label, row, value, percentText)
         labels[#labels + 1] = "    "..label..": "
         values[#values + 1] = value and format("|c%s%d|r", row.color or "ffffffff", value) or "--"
-        percents[#percents + 1] = percentText or ""
+        -- 精通下面可能还有多行没有百分比，保留空行高度以免底部对齐时串行。
+        percents[#percents + 1] = percentText or " "
     end
 
     for _, row in ipairs(def.rows) do
@@ -142,8 +155,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
             if label then
                 local value = totalStats[key] or 0
                 if not row.optional or value > 0 then
-                    -- 百分比列依赖正式服的属性-百分比换算与递减曲线 (无限服没有, 见 Flavors/Standard/Utils.lua)
-                    local percentText = ""
+                    local percentText
                     if row.pctFormat and def.percentColumn and Utils.CalculateStatsRatings then
                         -- 第二个返回值只在"已被递减"时给出(未递减时为 nil), 用于把百分比标黄
                         local bonus, bonus2 = Utils.CalculateStatsRatings(key, value, ctx.level)
@@ -711,45 +723,36 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
         GameTooltip:SetText(L["equipmentSummary.itemStats.tips.title"])
         GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.line1"], 1, 1, 1)
-        if self.level and Utils.GetCombatStatsRatings then
+        local showMastery = Module.HAS_MASTERY_COEFFICIENT and Utils.CanShowMastery(self.level)
+        if Module.STAT_DEF.percentColumn and Utils.GetCombatStatsRatings and showMastery then
             GameTooltip:AddLine(" ")
-            local critRating = Utils.GetCombatStatsRatings("ITEM_MOD_CRIT_RATING_SHORT", self.level)
-            local hasteRating = Utils.GetCombatStatsRatings("ITEM_MOD_HASTE_RATING_SHORT", self.level)
-            local masteryRating = Utils.GetCombatStatsRatings("ITEM_MOD_MASTERY_RATING_SHORT", self.level)
-            local versRating = Utils.GetCombatStatsRatings("ITEM_MOD_VERSATILITY", self.level)
-
-            local speedRating = Utils.GetCombatStatsRatings("ITEM_MOD_CR_SPEED_SHORT", self.level)
-            local lifestealRating = Utils.GetCombatStatsRatings("ITEM_MOD_CR_LIFESTEAL_SHORT", self.level)
-            local avoidRating = Utils.GetCombatStatsRatings("ITEM_MOD_CR_AVOIDANCE_SHORT", self.level)
-
-            GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.line2"], format(L["equipmentSummary.itemStats.tips.line2Level"], self.level), nil, nil, nil, nil, nil, nil)
-            -- 等级转化率缓存来自旧版本(按资料片主版本判断)时, 标出数据来源版本; 旧存档无版本号显示未知
-            if Utils.IsCombatStatsRatingsVersionChanged then
-                local ratingsVersionChanged, ratingsVersion = Utils.IsCombatStatsRatingsVersionChanged(self.level)
-                if ratingsVersionChanged then
-                    GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.dataSource"], FormatGameVersion(ratingsVersion), 1, 1, 0, 1, 1, 0)
+            GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.line2"], format(L["equipmentSummary.itemStats.tips.line2Level"], self.level))
+            local changed, version = Utils.IsCombatStatsRatingsVersionChanged(self.level)
+            if changed then
+                GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.dataSource"], FormatGameVersion(version), 1, 1, 0, 1, 1, 0)
+            end
+            -- 只列出本版本支持换算的属性，避免在熊猫人引用正式服的全能等文案。
+            for _, row in ipairs(Module.STAT_DEF.rows) do
+                if row.pctFormat then
+                    local label = Utils.GetStatLabel(row.key)
+                    if label then
+                        if row.key == "ITEM_MOD_CR_SPEED_SHORT" then
+                            GameTooltip:AddLine(" ")
+                        end
+                        local rating = Utils.GetCombatStatsRatings(row.key, self.level)
+                        local text = rating and format("%d", math.floor(rating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"]
+                        GameTooltip:AddDoubleLine(label..": ", text, nil, nil, nil, 1, 1, 1)
+                    end
                 end
             end
-            GameTooltip:AddDoubleLine(ITEM_MOD_CRIT_RATING_SHORT..": ", (critRating and format("%d", critRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddDoubleLine(ITEM_MOD_HASTE_RATING_SHORT..": ", (hasteRating and format("%d", hasteRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddDoubleLine(ITEM_MOD_MASTERY_RATING_SHORT..": ", (masteryRating and format("%d", masteryRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddDoubleLine(ITEM_MOD_VERSATILITY..": ", (versRating and format("%d", versRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddLine(" ")
-            GameTooltip:AddDoubleLine(ITEM_MOD_CR_SPEED_SHORT..": ", (speedRating and format("%d", speedRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddDoubleLine(ITEM_MOD_CR_LIFESTEAL_SHORT..": ", (lifestealRating and format("%d", lifestealRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
-            GameTooltip:AddDoubleLine(ITEM_MOD_CR_AVOIDANCE_SHORT..": ", (avoidRating and format("%d", avoidRating + 0.5)) or L["equipmentSummary.itemStats.tips.unknown"], nil, nil, nil, 1, 1, 1)
         end
 
-        -- 精通等级按专精精通系数缩放: 实时值正常显示; 旧版本缓存标出来源版本并提醒仅供参考; 缺失时提示登录对应专精保存系数
-        if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
-            local masteryCoefficient, stale, sourceVersion = Utils.GetMasteryCoefficient(self.unit)
-            if masteryCoefficient then
-                if stale then
-                    GameTooltip:AddLine(format(L["equipmentSummary.itemStats.tips.masteryScaledStale"], FormatGameVersion(sourceVersion)))
-                else
-                    GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.masteryScaled"])
-                end
-            else
+        if showMastery then
+            local coefficient, stale, version = Utils.GetMasteryCoefficient(self.unit)
+            GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.masteryScaled"])
+            if stale then
+                GameTooltip:AddLine(format(L["equipmentSummary.itemStats.tips.masteryScaledStale"], FormatGameVersion(version)))
+            elseif not coefficient then
                 GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.masteryMissing"])
             end
         end
@@ -810,6 +813,7 @@ function IIOEquipmentSummaryFrameMixin:UpdateAppearance()
             + (Module.HAS_ITEM_UPGRADE_TRACK and Module:GetConfig(CONFIG_ITEM_UPGRADE_TRACK) and itemUpgradeWidth + 8 or 0) -- 物品升级宽度
             + 12                                                                                            -- 右侧边距
 
+    self.equipmentWidth = width
     self:SetWidth(width)
 
     self:Refresh()
@@ -1183,10 +1187,10 @@ end
 local function RefreshItemStats(frame, data)
     if Module:GetConfig(CONFIG_ITEM_STATS) then
         local def = Module.STAT_DEF
-        -- 精通系数按专精取实时值或缓存(见 Flavors/Standard/Utils.lua),
+        -- 精通系数按专精取实时值或缓存(见 Shared/Utils/Stats.lua),
         -- 战斗中实时值为 secret 时改用缓存; 观察其他玩家时按目标专精查缓存
         local masteryCoefficient, masteryCoefficientStale
-        if Module.HAS_MASTERY_COEFFICIENT and Utils.GetMasteryCoefficient then
+        if Module.HAS_MASTERY_COEFFICIENT and Utils.CanShowMastery(frame.level) then
             masteryCoefficient, masteryCoefficientStale = Utils.GetMasteryCoefficient(frame.unit)
         end
         local ctx = {
@@ -1198,7 +1202,6 @@ local function RefreshItemStats(frame, data)
 
         frame.ItemStatsText1:SetText(text1)
         frame.ItemStatsText2:SetText(text2)
-        -- 无限没有装等-属性换算曲线, 百分比整列隐藏
         frame.ItemStatsText3:SetShown(def.percentColumn)
         frame.ItemStatsText3:SetText(def.percentColumn and text3 or "")
         frame.ItemStatsTips:Show()
@@ -1208,6 +1211,13 @@ local function RefreshItemStats(frame, data)
         frame.ItemStatsText3:SetText()
         frame.ItemStatsText3:SetShown(true)
         frame.ItemStatsTips:Hide()
+    end
+
+    -- 关闭图标或升级轨道时装备列表可能比含精通系数的三列更窄。
+    if frame.equipmentWidth and Module.STAT_DEF.percentColumn then
+        local statsWidth = frame.ItemStatsText1:GetUnboundedStringWidth()
+            + frame.ItemStatsText2:GetUnboundedStringWidth() + frame.ItemStatsText3:GetUnboundedStringWidth()
+        frame:SetWidth(math.max(frame.equipmentWidth, statsWidth + 24))
     end
 end
 
@@ -1459,6 +1469,26 @@ function Module:PLAYER_EQUIPMENT_CHANGED()
     ScheduleRefresh()
 end
 Module:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+
+-- 升级后按新等级重新换算，即使面板已经打开、装备未变。
+function Module:PLAYER_LEVEL_CHANGED()
+    if Module.STAT_DEF.percentColumn then
+        ScheduleRefresh()
+    end
+end
+Module:RegisterEvent("PLAYER_LEVEL_CHANGED")
+
+-- 首次得到该等级的转化率时，已打开的同级观察面板也可以补出百分比。
+function Module:OnCombatStatsRatingsChanged(level)
+    if not Module:GetConfig(CONFIG_ITEM_STATS) then return end
+    if IIOEquipmentSummaryPlayerFrame:IsShown() then
+        ScheduleRefresh()
+    end
+    local inspect = IIOEquipmentSummaryInspectFrame
+    if inspect:IsShown() and inspect.level == level then
+        inspect:ScheduleDelayedRefresh()
+    end
+end
 
 function Module:SOCKET_INFO_UPDATE()
     ScheduleRefresh()

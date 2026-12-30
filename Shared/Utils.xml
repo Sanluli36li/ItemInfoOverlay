@@ -3,6 +3,7 @@
     <Script file="Utils.lua"/>
     <Script file="Utils\Item.lua"/>
     <Script file="Utils\Talent.lua"/>
+    <Script file="Utils\Stats.lua"/>
     <Script file="Utils\ItemLevel.lua"/>
     <Script file="Utils\Color.lua"/>
     <Script file="Utils\Frame.lua"/>

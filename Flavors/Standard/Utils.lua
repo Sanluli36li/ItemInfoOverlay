@@ -220,178 +220,33 @@ local COMBAT_RATINGS = {
     ITEM_MOD_CR_AVOIDANCE_SHORT = { CR_AVOIDANCE, COMBAT_RATING_DECREASING2 }
 }
 
--- 游戏版本号 (tocVersion, 如 120100 = 12.1.0)
-local function GetGameVersionKey()
-    local GetBuildInfo = Compat.API.GetBuildInfo
-    if not GetBuildInfo then
-        return 0
-    end
-    local _, _, _, tocVersion = GetBuildInfo()
-    return tocVersion or 0
-end
-
--- 跟随等级的副属性转化率一般不会随小版本变化,
--- 比较缓存版本时只看资料片主版本号 (如 120100 -> 12), 忽略小版本号
-local function GetExpansionVersion(tocVersion)
-    if type(tocVersion) ~= "number" or tocVersion <= 0 then
-        return nil
-    end
-    return math.floor(tocVersion / 10000)
-end
-
 function Utils.UpdateCombatStatsRatings()
-    -- 怀旧服没有 GetCombatRatingBonusForCombatRatingValue, 百分比列取不到数据, 直接跳过
-    local GetCombatRatingBonusForCombatRatingValue = Compat.API.GetCombatRatingBonusForCombatRatingValue
-    if not GetCombatRatingBonusForCombatRatingValue then
-        return
-    end
+    local getBonus = Compat.API.GetCombatRatingBonusForCombatRatingValue
+    if not getBonus then return end
 
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-
-    if not statsRatings then
-        statsRatings = {}
-        ItemInfoOverlay:SetConfig("statsRatings", statsRatings)
-    end
-
-    local level = UnitLevel("player")
-    -- version 记录这份等级转化率获取时的完整版本号; 旧存档只有单一数值, 没有这个字段
-    local levelRatings = { version = GetGameVersionKey() }
-    statsRatings[level] = levelRatings
-
-    for i, stat in pairs(COMBAT_RATINGS) do
-        -- 1 点属性能换多少百分比, 取倒数即 1% 所需的属性点数
-        levelRatings[i] = 1 / GetCombatRatingBonusForCombatRatingValue(stat[1], 1)
-    end
-end
-
-function Utils.GetCombatStatsRatings(stat, level)
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-    if not level then
-        level = UnitLevel("player")
-    end
-
-    if statsRatings and statsRatings[level] then
-        return statsRatings[level][stat]
-    end
-end
-
--- 精通系数(GetMasteryEffect 的第二个返回值)不是每版本都会变,
--- masteryEffect[specID] = { 倍率, 缓存时的游戏版本号 }
--- 战斗中被 secret 保护的实时值取不到时用它兜底, 观察其他玩家时也按目标专精查这张表
-local MASTERY_EFFECT_KEY = "masteryEffect"
-
--- 某等级转化率缓存的数据来源版本及其是否与当前主版本不一致:
--- 返回 (是否不一致, 缓存的完整版本号); 旧存档没有记录版本号时第二个返回值为 nil
-function Utils.IsCombatStatsRatingsVersionChanged(level)
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-    if not level then
-        level = UnitLevel("player")
-    end
-
-    local levelRatings = statsRatings and statsRatings[level]
-    if type(levelRatings) ~= "table" then
-        return false
-    end
-
-    local cachedVersion = levelRatings.version
-    return GetExpansionVersion(cachedVersion) ~= GetExpansionVersion(GetGameVersionKey()), cachedVersion
-end
-
-local function GetMasteryEffectCache(create)
-    local cache = ItemInfoOverlay:GetConfig(MASTERY_EFFECT_KEY)
-    if type(cache) ~= "table" then
-        if not create then
-            return nil
-        end
-        cache = {}
-        ItemInfoOverlay:SetConfig(MASTERY_EFFECT_KEY, cache)
-    end
-    return cache
-end
-
-local function StoreMasteryCoefficient(specID, coefficient)
-    if not specID or issecretvalue(specID) or not coefficient or issecretvalue(coefficient)
-        or type(coefficient) ~= "number" then
-        return
-    end
-    local cache = GetMasteryEffectCache(true)
-    cache[specID] = { coefficient, GetGameVersionKey() }
-end
-
--- 登录/切换专精时刷新当前专精的缓存
-function Utils.UpdateMasteryCoefficient()
-    local GetMasteryEffect = Compat.API.GetMasteryEffect
-    if not GetMasteryEffect then
-        return
-    end
-    local specID = Utils.GetSpecID("player")
-    if not specID then
-        return
-    end
-    local ok, _, coefficient = pcall(GetMasteryEffect)
-    if ok then
-        StoreMasteryCoefficient(specID, coefficient)
-    end
-end
-
--- 返回某单位的精通系数、“是否来自旧版本缓存”以及缓存时的游戏版本号:
--- 玩家优先读实时值并刷新缓存; 实时值取不到(战斗中为 secret)或观察其他玩家时按专精查存档
-function Utils.GetMasteryCoefficient(unit)
-    local specID = Utils.GetSpecID(unit)
-    if not specID then
-        return nil, false
-    end
-
-    local GetMasteryEffect = Compat.API.GetMasteryEffect
-    if unit == "player" and GetMasteryEffect then
-        local ok, _, coefficient = pcall(GetMasteryEffect)
-        if ok and coefficient and not issecretvalue(coefficient) and type(coefficient) == "number" then
-            StoreMasteryCoefficient(specID, coefficient)
-            return coefficient, false
+    local ratings = {}
+    for key, stat in pairs(COMBAT_RATINGS) do
+        local bonus = getBonus(stat[1], 1)
+        if not issecretvalue(bonus) and bonus and bonus > 0 then
+            ratings[key] = 1 / bonus
         end
     end
-
-    local cache = GetMasteryEffectCache(false)
-    local entry = cache and cache[specID]
-    if type(entry) == "table" then
-        local coefficient = entry[1]
-        if coefficient and not issecretvalue(coefficient) and type(coefficient) == "number" then
-            return coefficient, entry[2] ~= GetGameVersionKey(), entry[2]
-        end
+    if next(ratings) then
+        Utils.StoreCombatStatsRatings(UnitLevel("player"), ratings)
     end
-    return nil, false
 end
 
-function Utils:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
-    Utils.UpdateMasteryCoefficient()
-end
-Utils:RegisterEvent("ACTIVE_PLAYER_SPECIALIZATION_CHANGED")
-
-function Utils.CalculateStatsRatings(stat, statNum, level)
-    local statsRatings = ItemInfoOverlay:GetConfig("statsRatings")
-    if not level then
-        level = UnitLevel("player")
-    end
-
-    if statNum and statNum > 0 and statsRatings and statsRatings[level] and statsRatings[level][stat] then
-        -- 属性值 -> 理论百分比 (1 点属性换多少百分比, 其倒数就是 1% 需要的点数)
-        local bonus = statNum / statsRatings[level][stat]
-        -- 再按递减曲线折算成面板上的实际百分比
-        local decreasing = COMBAT_RATINGS[stat] and COMBAT_RATINGS[stat][2]
-        if decreasing then
-            -- 从最高阈值往下找第一个跨过的段, 该段内按固定斜率线性折算
-            for i, data in ipairs(decreasing) do
-                if bonus > data[1] then
-                    -- 返回两个值: 递减后的实际百分比, 以及未递减的理论百分比
-                    -- (第二个值只在这一段返回, 调用方拿它判断"是否已被递减", 用来把百分比标黄)
-                    return (bonus - data[1]) * data[3] + data[2], bonus
-                end
+-- 第二个返回值只在发生递减时提供，用于给百分比标黄。
+function Utils.ApplyRatingDiminishingReturns(stat, bonus)
+    local decreasing = COMBAT_RATINGS[stat] and COMBAT_RATINGS[stat][2]
+    if decreasing then
+        for _, data in ipairs(decreasing) do
+            if bonus > data[1] then
+                return (bonus - data[1]) * data[3] + data[2], bonus
             end
         end
-
-        -- 没跨过任何阈值: 全额生效
-        return bonus
     end
+    return bonus
 end
 
 --------------------

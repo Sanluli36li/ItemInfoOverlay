@@ -72,6 +72,7 @@ local API_DEFS = {
 	{ "GetMasteryEffect",          { "GetMasteryEffect" } },
 
 	-- 属性换算
+	{ "GetCombatRating",           { "GetCombatRating" } },
 	{ "GetCombatRatingBonus",      { "GetCombatRatingBonus" } },
 	{ "GetCombatRatingBonusForCombatRatingValue", { "GetCombatRatingBonusForCombatRatingValue" } },
 
@@ -248,8 +249,9 @@ local function ComputeCaps()
 		HAS_SPECIALIZATION = Resolve("GetSpecialization") ~= nil,
 		HAS_INSPECT_SPECIALIZATION = Resolve("GetInspectSpecialization") ~= nil,
 
-		-- 属性百分比列需要 "属性值 -> 加成" 的换算接口
-		HAS_COMBAT_RATING_PERCENT = Resolve("GetCombatRatingBonusForCombatRatingValue") ~= nil,
+		-- 正式服可直接查询任意点数的加成，熊猫人可从当前等级和加成反推转化率。
+		HAS_COMBAT_RATING_PERCENT = Resolve("GetCombatRatingBonusForCombatRatingValue") ~= nil
+			or (isMists and Resolve("GetCombatRating") ~= nil and Resolve("GetCombatRatingBonus") ~= nil),
 	}
 
 	for name, value in pairs(capOverrides) do

@@ -277,9 +277,6 @@ function Utils.GetStatLabel(key)
     return _G[key]
 end
 
--- 属性递减计算 (装等 -> 属性百分比) 是正式服专有的换算曲线, 实现在 Flavors/Standard/Utils.lua
--- 调用点需要判空: Utils.CalculateStatsRatings / Utils.GetCombatStatsRatings 在无限服不存在
-
 --------------------
 --- 装备信息数据
 --------------------

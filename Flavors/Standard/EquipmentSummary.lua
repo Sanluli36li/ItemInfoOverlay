@@ -67,21 +67,6 @@ local function FormatPercent(bonus)
     return format("%.1f%%", bonus)
 end
 
--- 精通按专精系数显示:
--- 有系数时显示“递减后百分比 × 系数”的实际效果; 系数来自旧版本存档时把系数标黄提醒
--- 没有该专精的缓存时退回只显示未乘系数的百分比
-local function FormatMasteryPercent(bonus, ctx)
-    local coefficient = ctx.masteryCoefficient
-    if coefficient then
-        local coefficientText = format("x%.2f", coefficient)
-        if ctx.masteryCoefficientStale then
-            coefficientText = "|cffffff00"..coefficientText.."|r"
-        end
-        return format("%.1f%% (%s)", bonus * coefficient, coefficientText)
-    end
-    return format("%.1f%%", bonus)
-end
-
 -- 全能分成增伤/减伤两半
 local function FormatVersatilityPercent(bonus)
     return format("%.1f%%|cff7f7f7f/|r%.1f%%", bonus, bonus / 2)
@@ -95,7 +80,7 @@ Module.STAT_DEF = {
         { key = "ITEM_MOD_STAMINA_SHORT", color = "ffffffff" },
         { key = "ITEM_MOD_CRIT_RATING_SHORT", color = "ff00ff00", pctFormat = FormatPercent },
         { key = "ITEM_MOD_HASTE_RATING_SHORT", color = "ff00ff00", pctFormat = FormatPercent },
-        { key = "ITEM_MOD_MASTERY_RATING_SHORT", color = "ff00ff00", pctFormat = FormatMasteryPercent },
+        { key = "ITEM_MOD_MASTERY_RATING_SHORT", color = "ff00ff00", pctFormat = Module.FormatMasteryPercent },
         { key = "ITEM_MOD_VERSATILITY", color = "ff00ff00", pctFormat = FormatVersatilityPercent },
         { key = "ITEM_MOD_CR_SPEED_SHORT", color = "ff007fff", optional = true, pctFormat = FormatPercent, pctColor = "ff007fff" },
         { key = "ITEM_MOD_CR_LIFESTEAL_SHORT", color = "ff007fff", optional = true, pctFormat = FormatPercent, pctColor = "ff007fff" },
