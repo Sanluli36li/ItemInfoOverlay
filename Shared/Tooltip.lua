@@ -453,13 +453,22 @@ local function ShouldShowTalent()
     return IsTooltipEnabled() and Module:GetConfig(CONFIG_TALENT) and Compat.Caps.HAS_TALENT_POINTS
 end
 
+-- 多返回值版本的第二项是已装备装等。只有单返回值的旧接口才用第一项。
+local function SelectEquippedItemLevel(overall, ...)
+    if select("#", ...) == 0 then
+        return overall
+    end
+    local equipped = ...
+    return equipped
+end
+
 -- 自身信息直接读 API, 不经过观察与缓存
 local function GetSelfItemLevel()
     if not GetAverageItemLevel then
         return nil
     end
-    local itemLevel = GetAverageItemLevel()
-    if itemLevel and not issecretvalue(itemLevel) and itemLevel > 0 then
+    local itemLevel = SelectEquippedItemLevel(GetAverageItemLevel())
+    if not issecretvalue(itemLevel) and type(itemLevel) == "number" and itemLevel > 0 then
         return math.floor(itemLevel)
     end
 end
