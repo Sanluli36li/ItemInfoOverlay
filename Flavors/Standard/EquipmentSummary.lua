@@ -62,10 +62,7 @@ function Module.CompleteInspectStats(slot, stats, primaryStat, tooltipInfo)
     return stats, true
 end
 
--- 百分比列格式
-local function FormatPercent(bonus)
-    return format("%.1f%%", bonus)
-end
+local FormatPercent = Module.FormatPercent
 
 -- 全能分成增伤/减伤两半
 local function FormatVersatilityPercent(bonus)

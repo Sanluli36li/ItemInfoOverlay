@@ -30,28 +30,52 @@ Utils.EquipLocCanEnchant = {
 Utils.GetSpecNameAndIcon = Utils.GetSpecializationDetails
 Utils.MASTERY_MIN_LEVEL = SHOW_MASTERY_LEVEL
 
--- 熊猫人没有副属性递减。角色面板的等级加成尚未乘以专精系数，
--- 用同一时刻的精通等级 / 等级加成即可得到当前角色等级的转化率。
-function Utils.UpdateCombatStatsRatings()
-    local level = UnitLevel("player")
-    if not Utils.CanShowMastery(level) then return end
+-- 用近战命中采样，装备上的命中和精准分别统计，不把其他来源的法术命中算入命中行。
+local COMBAT_RATINGS = {
+    ITEM_MOD_CRIT_RATING_SHORT = CR_CRIT_SPELL,
+    ITEM_MOD_HASTE_RATING_SHORT = CR_HASTE_SPELL,
+    ITEM_MOD_MASTERY_RATING_SHORT = CR_MASTERY,
+    ITEM_MOD_HIT_RATING_SHORT = CR_HIT_MELEE,
+    ITEM_MOD_EXPERTISE_RATING_SHORT = CR_EXPERTISE,
+}
 
-    local api = Compat.API
-    if not CR_MASTERY or not api.GetCombatRating or not api.GetCombatRatingBonus then return end
-
-    local rating = api.GetCombatRating(CR_MASTERY)
-    local bonus = api.GetCombatRatingBonus(CR_MASTERY)
-    -- 还没有精通装备或角色属性尚未就绪时，保留该等级之前的有效样本。
-    if type(rating) == "number" and rating > 0 and type(bonus) == "number" and bonus > 0 then
-        Utils.StoreCombatStatsRatings(level, { ITEM_MOD_MASTERY_RATING_SHORT = rating / bonus })
-        return true
+-- 熊猫人的等级加成线性增长，精通的加成也尚未乘专精系数。
+local function SampleRatingPerPercent(api, index)
+    local rating = api.GetCombatRating(index)
+    if type(rating) ~= "number" or rating <= 0 then return end
+    local bonus = api.GetCombatRatingBonus(index)
+    if type(bonus) ~= "number" or bonus <= 0 then return end
+    local rate = rating / bonus
+    if rate > 0 and rate < math.huge then
+        return rate
     end
 end
 
--- 登录时精通可能为零，首次获得精通后补采，避免每次战斗属性变化都写入存档。
-function Utils:COMBAT_RATING_UPDATE()
+function Utils.UpdateCombatStatsRatings(onlyMissing)
     local level = UnitLevel("player")
-    if not Utils.GetCombatStatsRatings("ITEM_MOD_MASTERY_RATING_SHORT", level) and Utils.UpdateCombatStatsRatings() then
+    local api = Compat.API
+    if not level or level <= 0 or not api.GetCombatRating or not api.GetCombatRatingBonus then return end
+
+    local ratings, updated = {}, false
+    for key, index in pairs(COMBAT_RATINGS) do
+        if key ~= "ITEM_MOD_MASTERY_RATING_SHORT" or Utils.CanShowMastery(level) then
+            -- 换装后某项可能归零，同级的有效样本应保留，不能被其他属性的更新清掉。
+            local cached = Utils.GetCombatStatsRatings(key, level)
+            local rate = (not onlyMissing or not cached) and SampleRatingPerPercent(api, index)
+            ratings[key] = rate or cached
+            if rate then updated = true end
+        end
+    end
+    if updated then
+        Utils.StoreCombatStatsRatings(level, ratings)
+        return level
+    end
+end
+
+-- 登录或升级时采集全部属性，之后只补采该等级还缺少的项。
+function Utils:COMBAT_RATING_UPDATE()
+    local level = Utils.UpdateCombatStatsRatings(true)
+    if level then
         ItemInfoOverlay:ForAllModules("OnCombatStatsRatingsChanged", level)
     end
 end

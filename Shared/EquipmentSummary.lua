@@ -66,14 +66,18 @@ Module.STAT_ICON_DEFS = {}
 Module.HAS_ITEM_UPGRADE_TRACK = false      -- 物品升级轨道
 Module.HAS_PVP_ITEM_LEVEL = false          -- 鼠标提示里的 PvP 物品等级
 
--- 正式服和熊猫人共用的精通显示
+-- 正式服和熊猫人共用的百分比显示
 Module.HAS_MASTERY_COEFFICIENT = false
+
+function Module.FormatPercent(bonus)
+    return format("%.1f%%", bonus)
+end
 
 -- 首项始终是装备贡献的精通，正式服已计算递减。括号内再展示专精效果和倍率。
 function Module.FormatMasteryPercent(bonus, ctx)
     local coefficient = ctx.masteryCoefficient
     if not coefficient or coefficient == 1 then
-        return format("%.1f%%", bonus)
+        return Module.FormatPercent(bonus)
     end
     local color = ctx.masteryCoefficientStale and "ffffff00" or "ff9d9d9d"
     return format("%.1f%% |cffffffff(%.1f%%|r |c%s×%.2f|r|cffffffff)|r", bonus, bonus * coefficient, color, coefficient)
@@ -724,7 +728,8 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
         GameTooltip:SetText(L["equipmentSummary.itemStats.tips.title"])
         GameTooltip:AddLine(L["equipmentSummary.itemStats.tips.line1"], 1, 1, 1)
         local showMastery = Module.HAS_MASTERY_COEFFICIENT and Utils.CanShowMastery(self.level)
-        if Module.STAT_DEF.percentColumn and Utils.GetCombatStatsRatings and showMastery then
+        if Module.STAT_DEF.percentColumn and Utils.GetCombatStatsRatings
+            and not issecretvalue(self.level) and self.level and self.level > 0 then
             GameTooltip:AddLine(" ")
             GameTooltip:AddDoubleLine(L["equipmentSummary.itemStats.tips.line2"], format(L["equipmentSummary.itemStats.tips.line2Level"], self.level))
             local changed, version = Utils.IsCombatStatsRatingsVersionChanged(self.level)
@@ -733,7 +738,7 @@ function IIOEquipmentSummaryFrameMixin:OnLoad()
             end
             -- 只列出本版本支持换算的属性，避免在熊猫人引用正式服的全能等文案。
             for _, row in ipairs(Module.STAT_DEF.rows) do
-                if row.pctFormat then
+                if row.pctFormat and (row.key ~= "ITEM_MOD_MASTERY_RATING_SHORT" or showMastery) then
                     local label = Utils.GetStatLabel(row.key)
                     if label then
                         if row.key == "ITEM_MOD_CR_SPEED_SHORT" then
