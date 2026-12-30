@@ -763,6 +763,12 @@ local function HandleItemButtonQuality(button, itemIDOrLink, fromMixin)
         return
     end
 
+    -- 银行、背包等专属浮层由各自的钩子管理, 通用品质更新不能因“其他”关闭而回收它们。
+    local overlay = button.ItemInfoOverlay
+    if overlay == false or (overlay and (overlay.type or overlay.alwaysRefresh)) then
+        return
+    end
+
     -- 掉落拾取窗口有自己的开关, 不受"其他"影响
     local isLoot = IsButtonInFrame(button, _G.LootFrame)
     if isLoot and not Module:GetConfig("frames.blizzard.loot") then
@@ -778,11 +784,7 @@ local function HandleItemButtonQuality(button, itemIDOrLink, fromMixin)
     end
 
     if not isLoot and not isMail and not Module:GetConfig("frames.other") then
-        if button.ItemInfoOverlay then
-            Module:ReleaseItemInfoOverlay(button)
-        end
-        return
-    elseif button.ItemInfoOverlay == false or (button.ItemInfoOverlay and button.ItemInfoOverlay.type) then
+        Module:ReleaseItemInfoOverlay(button)
         return
     end
 
