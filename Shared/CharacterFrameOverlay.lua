@@ -518,27 +518,30 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
     local itemName, _, _, _, _, _, _, _, itemEquipLoc = Compat.API.GetItemInfo(itemLink)
     local info = Utils.GetItemEnhancements(itemLink, tooltipInfo, itemName ~= nil, Module:GetConfig(CONFIG_SOCKET))
 
-    if Module:GetConfig(CONFIG_ITEM_LEVEL) and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
+    local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
+    if showItemLevel and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
         self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
         self.ItemLevel:Show()
     else
         self.ItemLevel:Hide()
     end
 
+    local pvpText
     if Module.HAS_PVP_ITEM_LEVEL and Module:GetConfig(CONFIG_PVP_ITEM_LEVEL) then
-        if not Module:GetConfig(CONFIG_ITEM_LEVEL) then
+        if not showItemLevel or not itemLevel then
             if pvpItemLevel then
-                self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText(pvpItemLevel, itemLink, true))
-            else
-                self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
+                pvpText = Utils.GetColoredItemLevelText(pvpItemLevel, itemLink, true)
+            elseif itemLevel then
+                pvpText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
             end
-            self.PvPItemLevel:Show()
         elseif pvpItemLevel and pvpItemLevel > itemLevel then
-            self.PvPItemLevel:SetText(Utils.GetColoredItemLevelText("("..pvpItemLevel..")", itemLink, true))
-            self.PvPItemLevel:Show()
-        else
-            self.PvPItemLevel:Hide()
+            pvpText = Utils.GetColoredItemLevelText("("..pvpItemLevel..")", itemLink, true)
         end
+    end
+
+    if pvpText then
+        self.PvPItemLevel:SetText(pvpText)
+        self.PvPItemLevel:Show()
     else
         self.PvPItemLevel:Hide()
     end
