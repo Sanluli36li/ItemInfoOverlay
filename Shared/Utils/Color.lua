@@ -18,14 +18,22 @@ function Utils.InvalidateItemCaches()
     if Utils.InvalidateItemUpgradeCache then
         Utils.InvalidateItemUpgradeCache()
     end
-    averageItemLevelCache = nil
 end
 
 local function GetCachedAverageItemLevel()
     if not averageItemLevelCache then
-        averageItemLevelCache = GetAverageItemLevel()
+        averageItemLevelCache = (GetAverageItemLevel and GetAverageItemLevel()) or 0
     end
     return averageItemLevelCache
+end
+
+-- 最高平均装等可能只因获得装备而变化。未使用过低装等染色时, 留到首次绘制再查询。
+function Utils.UpdateAverageItemLevel()
+    local previous = averageItemLevelCache
+    averageItemLevelCache = nil
+    if previous and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel") and GetCachedAverageItemLevel() ~= previous then
+        ItemInfoOverlay:ForAllModules("OnAverageItemLevelChanged")
+    end
 end
 
 --------------------
@@ -59,7 +67,7 @@ function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
     -- 先用平均装等做纯算术预筛, 只有真的低装等时才去查品质, 避免命中路径产生额外的 API 调用。
     if type(itemLevel) == "number"
         and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel")
-        and itemLevel < select(1, GetCachedAverageItemLevel()) - ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.threshold")
+        and itemLevel < GetCachedAverageItemLevel() - ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel.threshold")
     then
         local GetItemQualityByID = Compat.API.GetItemQualityByID
         local lowLevelQuality = GetItemQualityByID and GetItemQualityByID(itemLink)

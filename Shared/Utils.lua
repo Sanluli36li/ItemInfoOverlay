@@ -38,11 +38,17 @@ function Utils:AfterLogin()
     Utils.PreloadUniquenessInfo()
 
     self:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
+    self:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
 end
 
 function Utils:PLAYER_EQUIPMENT_CHANGED()
     -- 换装会影响平均装等(低装等染色基准)与升级信息
     Utils.InvalidateItemCaches()
+    Utils.UpdateAverageItemLevel()
+end
+
+function Utils:PLAYER_AVG_ITEM_LEVEL_UPDATE()
+    Utils.UpdateAverageItemLevel()
 end
 
 function Utils:PLAYER_LEVEL_CHANGED()

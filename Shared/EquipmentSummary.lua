@@ -1374,6 +1374,13 @@ function Module:PLAYER_AVG_ITEM_LEVEL_UPDATE()
 end
 Module:RegisterEvent("PLAYER_AVG_ITEM_LEVEL_UPDATE")
 
+-- 玩家总览已经随换装和平均装等事件刷新, 观察总览也使用玩家自己的低装等基准。
+function Module:OnAverageItemLevelChanged()
+    if Module:GetConfig(CONFIG_ITEM_LEVEL_COLOR) and IIOEquipmentSummaryInspectFrame:IsVisible() then
+        IIOEquipmentSummaryInspectFrame:ScheduleDelayedRefresh()
+    end
+end
+
 -- 玩家专精改变: 更新装等和专精
 function Module:ACTIVE_PLAYER_SPECIALIZATION_CHANGED()
     ScheduleRefresh()

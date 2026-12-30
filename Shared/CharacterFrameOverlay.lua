@@ -921,6 +921,7 @@ Module:RegisterEvent("ADDON_LOADED")
 -- 短时间内连续触发的事件(换装/物品栏/插槽)合并为一次延迟刷新,
 -- 避免每次事件都同步全量计算18个栏位造成卡顿
 local characterUpdateTimer
+local refreshInspectColors = false
 local function ScheduleCharacterSlotUpdate()
     if characterUpdateTimer then
         return
@@ -930,7 +931,18 @@ local function ScheduleCharacterSlotUpdate()
         if isLoaded and CharacterFrame:IsShown() then
             Module:UpdateAllCharacterSlot()
         end
+        if refreshInspectColors then
+            refreshInspectColors = false
+            if InspectFrame and InspectFrame:IsVisible() then
+                Module:UpdateAllInspectSlot()
+            end
+        end
     end)
+end
+
+function Module:OnAverageItemLevelChanged()
+    refreshInspectColors = true
+    ScheduleCharacterSlotUpdate()
 end
 
 -- 插槽更新: 更新所有栏位

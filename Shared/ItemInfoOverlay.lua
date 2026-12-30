@@ -372,13 +372,18 @@ function IIOItemInfoOverlayMixin:SetItemFromLocation(itemLocation)
     if itemLocation and itemLocation:IsValid() then
         local GetItemLink = Compat.API.GetItemLink
         local itemLink = GetItemLink and GetItemLink(itemLocation)
+        if not itemLink then
+            -- 延迟刷新时格子可能还有效但链接尚未就绪, 保留位置供后续刷新重试。
+            self:Hide()
+            return
+        end
 
         -- 性能优化: 同一链接的显示结果不会变化, 跳过重复的提示生成与计算
         -- (读条后背包/银行批量重绘、BAG_UPDATE批量触发等场景下,
         --  每个按钮会被携带相同链接反复调用, 此处直接跳过)
         -- 注意: 栏位变空时浮层只是被隐藏, renderedLink 仍保留, 同链接再次出现时
         -- 若直接跳过就不会重新显示 (银行切换标签页时尤其明显), 所以仅在仍显示时跳过
-        if itemLink and self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
+        if self:IsShown() and self.renderedLink == itemLink and self.renderedVersion == renderVersion then
             return
         end
 
@@ -588,6 +593,24 @@ function Module:UpdateAllAppearance()
     for overlay in pool:EnumerateActive() do
         overlay:UpdateAppearance()
     end
+end
+
+-- 同一链接的低装等颜色也会改变。立即使旧记录失效, 等背包等界面自行更新后只补刷仍过期的装等。
+local levelRefreshTimer
+function Module:OnAverageItemLevelChanged()
+    renderVersion = renderVersion + 1
+    if levelRefreshTimer then
+        return
+    end
+
+    levelRefreshTimer = Compat.API.NewTimer(0.05, function()
+        levelRefreshTimer = nil
+        for overlay in pool:EnumerateActive() do
+            if overlay.renderedVersion ~= renderVersion and overlay.ItemLevel:IsVisible() then
+                overlay:Refresh()
+            end
+        end
+    end)
 end
 
 -- 物品数据未缓存时(如刚打开背包), 先按现有数据显示, 并在数据加载完成后自动刷新一次
