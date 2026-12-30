@@ -26,52 +26,8 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_HOLDABLE = {0, 120},    -- 副手
 }
 
--- 专精: 直接查专精信息 (玩家查当前专精, 他人查观察到的专精)
 local issecretvalue = issecretvalue or function() return false end
-
-function Utils.GetSpecID(unit)
-    if unit == "player" then
-        local GetSpecialization = Compat.API.GetSpecialization
-        local GetSpecializationInfo = Compat.API.GetSpecializationInfo
-        local specIndex = GetSpecialization and GetSpecialization()
-        if specIndex and not issecretvalue(specIndex) and GetSpecializationInfo then
-            local specID = GetSpecializationInfo(specIndex)
-            if specID and not issecretvalue(specID) and specID ~= 0 then
-                return specID
-            end
-        end
-        return nil
-    end
-
-    local GetInspectSpecialization = Compat.API.GetInspectSpecialization
-    if not GetInspectSpecialization or not unit then
-        return nil
-    end
-    local ok, specID = pcall(GetInspectSpecialization, unit)
-    if ok and specID and not issecretvalue(specID) and specID ~= 0 then
-        return specID
-    end
-end
-
-function Utils.GetSpecNameAndIcon(unit)
-    local GetSpecialization = Compat.API.GetSpecialization
-    local GetSpecializationInfo = Compat.API.GetSpecializationInfo
-    local GetSpecializationInfoByID = Compat.API.GetSpecializationInfoByID
-
-    if unit == "player" then
-        local specIndex = GetSpecialization and GetSpecialization()
-        if specIndex and not issecretvalue(specIndex) and GetSpecializationInfo then
-            local _, specName, _, specIcon = GetSpecializationInfo(specIndex)
-            return specName, specIcon
-        end
-    else
-        local specID = Utils.GetSpecID(unit)
-        if specID and GetSpecializationInfoByID then
-            local _, specName, _, specIcon = GetSpecializationInfoByID(specID)
-            return specName, specIcon
-        end
-    end
-end
+Utils.GetSpecNameAndIcon = Utils.GetSpecializationDetails
 
 --------------------
 --- 物品升级轨道 (装等染色用)

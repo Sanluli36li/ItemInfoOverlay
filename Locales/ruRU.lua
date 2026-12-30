@@ -93,6 +93,11 @@ L["equipmentSummary.itemStats.tips.dataSource"] = "Источник: "
 L["equipmentSummary.itemStats.title"] = "Отображать статистику предметов"
 L["equipmentSummary.itemStats.tooltip"] = "Отображать статистику всех экипированных предметов в обзоре экипировки.\nПримечание: Учитываются только базовые характеристики предмета, без учета чар, камней или аур."
 L["equipmentSummary.mainStat"] = "Основная характеристика"
+L["equipmentSummary.primaryStatTooltip"] = {
+    ITEM_MOD_STRENGTH_SHORT = "к силе",
+    ITEM_MOD_AGILITY_SHORT = "к ловкости",
+    ITEM_MOD_INTELLECT_SHORT = "к интеллекту",
+}
 L["equipmentSummary.player.title"] = "Отображение сводки игрока"
 L["equipmentSummary.player.tooltip"] = "Отображает окно сводки экипировки справа от рамки персонажа, которая используется для отображения списков экипировки, сетов, атрибутов и т. д."
 L["equipmentSummary.slotName.title"] = "Отображать названия слотов"

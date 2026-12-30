@@ -50,7 +50,7 @@ local ITEM_SET_BONUS_GRAY_PATTERN = ITEM_SET_BONUS_GRAY:gsub("%(%%d%)", "%%(%%d+
 -- percentColumn  是否需要百分比列
 -- rows           行定义, 字段:
 --   key      采集键, 与 C_Item.GetItemStats 返回的键名一致, 否则读到的恒为 0
---   primary  true 表示动态取 primaryStat (正式服单主属性)
+--   primary  true 表示按当前专精显示单项主属性 (正式服、熊猫人)
 --   color    数值颜色
 --   optional true 表示数值为 0 时整行省略
 --   pctFormat 百分比格式化函数 (bonus, ctx); 无限没有装等换算曲线, 不提供
@@ -119,7 +119,7 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
 
     local function appendRow(label, row, value, percentText)
         labels[#labels + 1] = "    "..label..": "
-        values[#values + 1] = format("|c%s%d|r", row.color or "ffffffff", value)
+        values[#values + 1] = value and format("|c%s%d|r", row.color or "ffffffff", value) or "--"
         percents[#percents + 1] = percentText or ""
     end
 
@@ -132,9 +132,13 @@ local function BuildStatTexts(def, totalStats, primaryStat, ctx)
                     appendRow(spellRow.label, spellRow, spellRow.value)
                 end
             end
+        elseif row.primary then
+            -- 未取得专精时显示占位符, 与已知专精但装备贡献为 0 的情况区分。
+            local label = Utils.GetStatLabel(primaryStat) or row.fallback
+            appendRow(label, row, primaryStat and (totalStats[primaryStat] or 0))
         else
-            local key = row.primary and primaryStat or row.key
-            local label = row.primary and (primaryStat and _G[primaryStat] or row.fallback) or (key and Utils.GetStatLabel(key))
+            local key = row.key
+            local label = Utils.GetStatLabel(key)
             if label then
                 local value = totalStats[key] or 0
                 if not row.optional or value > 0 then
@@ -689,10 +693,19 @@ local function FormatGameVersion(tocVersion)
     return format("%d.%d.%d", math.floor(tocVersion / 10000), math.floor(tocVersion / 100) % 100, tocVersion % 100)
 end
 
+local function CancelInspectStatsRetry(frame)
+    local retry = frame.inspectStatsRetry
+    if retry and retry.timer then
+        retry.timer:Cancel()
+    end
+    frame.inspectStatsRetry = nil
+end
+
 function IIOEquipmentSummaryFrameMixin:OnLoad()
     BackdropTemplateMixin.OnBackdropLoaded(self)
 
     LayoutSlots(self)
+    self:HookScript("OnHide", CancelInspectStatsRetry)
 
     self.ItemStatsTips:SetScript("OnEnter", function (button)
         GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
@@ -848,6 +861,52 @@ function IIOEquipmentSummaryFrameMixin:ScheduleDelayedRefresh()
     end)
 end
 
+-- 名称可能先于属性和提示行到达, 后两者补齐时不一定再有物品加载回调。
+-- 同一目标的所有缺项只启动一组补查, 每次从当前装备重新汇总。
+local INSPECT_STATS_RETRY_DELAYS = { 0.15, 0.35, 0.8, 1.6 }
+local function UpdateInspectStatsRetry(frame, pending)
+    if not pending or not InspectFrame then
+        CancelInspectStatsRetry(frame)
+        return
+    end
+
+    local unit = frame.unit
+    local guid = UnitGUID(unit)
+    if issecretvalue(guid) or not guid then
+        CancelInspectStatsRetry(frame)
+        return
+    end
+
+    local retry = frame.inspectStatsRetry
+    if not retry or retry.unit ~= unit or retry.guid ~= guid then
+        CancelInspectStatsRetry(frame)
+        retry = { unit = unit, guid = guid, attempt = 0 }
+        frame.inspectStatsRetry = retry
+    end
+    local delay = INSPECT_STATS_RETRY_DELAYS[retry.attempt + 1]
+    if retry.timer or not delay then
+        return
+    end
+
+    retry.attempt = retry.attempt + 1
+    retry.timer = Compat.API.NewTimer(delay, function()
+        if frame.inspectStatsRetry ~= retry then
+            return
+        end
+        retry.timer = nil
+        local currentGUID = UnitGUID(unit)
+        if not frame:IsVisible() or not InspectFrame:IsVisible() or frame.unit ~= unit
+            or issecretvalue(InspectFrame.unit) or InspectFrame.unit ~= unit
+            or issecretvalue(currentGUID) or currentGUID ~= guid then
+            CancelInspectStatsRetry(frame)
+            return
+        end
+        if not frame.delayedRefreshTimer then
+            frame:Refresh()
+        end
+    end)
+end
+
 local function ParseItemSetBonus(tooltipInfo)
     local numItemSetBonus, maxItemSetBonus = 0, 0
     if tooltipInfo and tooltipInfo.lines then
@@ -928,9 +987,14 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
     local includeSets = Module:GetConfig(CONFIG_ITEM_SETS)
     local includeUnique = includeSets and Module:GetConfig(CONFIG_ITEM_SETS_UNIQUE)
 
+    data.specName, data.specIcon, data.primaryStat = Utils.GetSpecNameAndIcon(self.unit, includeStats)
+    local completeInspectStats = includeStats and self.unit ~= "player" and Module.CompleteInspectStats
+
     for i, entry in pairs(self.slots) do
         local link = GetInventoryItemLink(self.unit, i)
-        if link then
+        if issecretvalue(link) then
+            entry:Clear()
+        elseif link then
             local itemName, _, _, _, _, _, _, _, itemEquipLoc, _, _, _, _, _, _, setID = Compat.API.GetItemInfo(link)
             if not itemName then
                 RefreshOnItemLoad(self, link)
@@ -951,15 +1015,21 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
             end
 
             -- 图标和总计共用本次读取的属性。Utils 会为 5.x 的属性键补上图标需要的 _SHORT 别名。
-            local stats, primaryStat
+            local stats
             if includeStats or includeStatIcons then
-                stats, primaryStat = Utils.GetItemStats(link)
+                stats = Utils.GetItemStats(link)
+            end
+            if completeInspectStats then
+                local pending
+                stats, pending = completeInspectStats(i, stats, data.primaryStat, tooltipInfo)
+                if pending or not itemName then
+                    data.inspectStatsPending = true
+                end
             end
             if includeStats and stats then
                 for stat, value in pairs(stats) do
                     data.totalStats[stat] = (data.totalStats[stat] or 0) + value
                 end
-                data.primaryStat = data.primaryStat or primaryStat
             end
 
             local info = Utils.GetItemEnhancements(link, tooltipInfo, itemName ~= nil, true)
@@ -1020,6 +1090,13 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
             local displayLevel = usePvPLevel and pvpItemLevel or itemLevel
             entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil, usePvPLevel)
         else
+            -- 有物品 ID 却还没有链接时无法挂加载回调。真正的空槽不触发补查。
+            if completeInspectStats and GetInventoryItemID then
+                local id = GetInventoryItemID(self.unit, i)
+                if not issecretvalue(id) and id and id > 0 then
+                    data.inspectStatsPending = true
+                end
+            end
             entry:Clear()
         end
     end
@@ -1148,28 +1225,25 @@ function IIOEquipmentSummaryFrameMixin:Refresh()
 
     self:RefreshHeader()
     local data = self:CollectEquipmentData()
+    if data.inspectStatsPending or self.inspectStatsRetry then
+        UpdateInspectStatsRetry(self, data.inspectStatsPending)
+    end
     -- 普通与 PvP 平均装等由同一份槽位数据统一计算, 与鼠标提示/观察面板同一口径
     local averageItemLevel, pvpAverageItemLevel = Utils.CalculateAverageItemLevel(data.slotInfo, self.unit)
-    self:RefreshItemLevelAndSpec(averageItemLevel, pvpAverageItemLevel)
+    self:RefreshItemLevelAndSpec(averageItemLevel, pvpAverageItemLevel, data.specName, data.specIcon)
 
     self.InfoText:SetText(BuildEquipmentInfoText(data))
     RefreshItemStats(self, data)
     RefreshHeight(self)
 end
 
-function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel)
+function IIOEquipmentSummaryFrameMixin:RefreshItemLevelAndSpec(itemLevel, pvpItemLevel, specName, specIcon)
     local className, classFilename = UnitClass(self.unit)
     local classColor = Compat.API.GetClassColor and Compat.API.GetClassColor(classFilename)
     local hexColorMarkup = "|cffffffff"
 
     if classColor then
         hexColorMarkup = classColor:GenerateHexColorMarkup()
-    end
-
-    -- 专精: 各版本的取法不同, 分别在 Flavors/Standard/Utils.lua 与 Flavors/Camelot/Utils.lua 里实现
-    local specName, specIcon
-    if Utils.GetSpecNameAndIcon then
-        specName, specIcon = Utils.GetSpecNameAndIcon(self.unit)
     end
 
     if ITEM_LEVEL_AND_SPEC_WITH_PVP_FORMAT and pvpItemLevel and pvpItemLevel > itemLevel then
@@ -1430,7 +1504,7 @@ function Module:TRAIT_CONFIG_UPDATED()
 end
 Module:RegisterEvent("TRAIT_CONFIG_UPDATED")
 
--- 观察对象的天赋数据到达: 重算装备总览(专精靠天赋点数, 数据晚于装备到达)
+-- 观察对象的专精或天赋点数可能晚于装备到达, 数据就绪时重算当前目标的总览。
 function Module:INSPECT_READY(guid)
     local frame = Module.REFRESH_ON_INSPECT_READY and IIOEquipmentSummaryInspectFrame
     if not frame or not frame:IsShown() or not frame.unit then
@@ -1442,7 +1516,7 @@ function Module:INSPECT_READY(guid)
         return
     end
     local unitGUID = UnitGUID(frame.unit)
-    if not unitGUID or issecretvalue(unitGUID) then
+    if issecretvalue(unitGUID) or not unitGUID then
         return
     end
 

@@ -61,6 +61,7 @@ local API_DEFS = {
 	-- 专精 / 职业
 	{ "GetSpecialization",         { "C_SpecializationInfo.GetSpecialization", "GetSpecialization" } },
 	{ "GetSpecializationInfo",     { "C_SpecializationInfo.GetSpecializationInfo", "GetSpecializationInfo" } },
+	{ "GetNumSpecializationsForClassID", { "C_SpecializationInfo.GetNumSpecializationsForClassID", "GetNumSpecializationsForClassID" } },
 	{ "GetSpecializationInfoByID", { "C_SpecializationInfo.GetSpecializationInfoByID", "GetSpecializationInfoByID" } },
 	{ "GetInspectSpecialization",  { "C_SpecializationInfo.GetInspectSpecialization", "GetInspectSpecialization" } },
 	-- 经典旧世/燃烧的远征没有专精, 只有"当前是哪一组天赋"(GetSpecializationInfo 的 groupIndex)

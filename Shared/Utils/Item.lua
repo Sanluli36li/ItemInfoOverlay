@@ -240,7 +240,7 @@ function Utils.GetItemStats(itemLink)
         return nil
     end
 
-    local stats, primaryStat
+    local stats
     for stat, value in pairs(apiStats) do
         if type(stat) == "string" and type(value) == "number" then
             stats = stats or {}
@@ -254,17 +254,10 @@ function Utils.GetItemStats(itemLink)
                     stats[alias] = value
                 end
             end
-
-            -- 主属性: 力量/敏捷/智力 里数值最高的那项 (单件装备通常只有一项)
-            if stat == "ITEM_MOD_STRENGTH_SHORT" or stat == "ITEM_MOD_AGILITY_SHORT" or stat == "ITEM_MOD_INTELLECT_SHORT" then
-                if value > 0 and (not primaryStat or value > stats[primaryStat]) then
-                    primaryStat = stat
-                end
-            end
         end
     end
 
-    return stats, primaryStat
+    return stats
 end
 
 --- 属性行的标签文案: 不同版本里属性键带不带 _SHORT 不一致, 两种写法都试一次

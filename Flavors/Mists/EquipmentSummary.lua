@@ -7,6 +7,7 @@ local L = ItemInfoOverlay.Locale
 Module.HAS_ITEM_UPGRADE_TRACK = false
 Module.HAS_PVP_ITEM_LEVEL = false
 Module.HAS_MASTERY_COEFFICIENT = false
+Module.REFRESH_ON_INSPECT_READY = true
 
 -- 属性: 主属性(力量/敏捷/智力 之一) + 耐力
 --       + 爆击/急速/精通 + 命中/精准 + 精神 + PvP 强度/韧性

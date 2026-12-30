@@ -1,7 +1,6 @@
 local ADDON_NAME, ItemInfoOverlay = ...
 
 local Utils = ItemInfoOverlay:GetModule("utils")
-local Compat = ItemInfoOverlay.Compat
 
 -- 附魔: MoP 仍是"附魔卷轴"时代, 与 WLK 基本一致 (戒指靠附魔专业, 盾牌/副手不能附)
 Utils.EquipLocCanEnchant = {
@@ -27,26 +26,4 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_HOLDABLE = false,       -- 副手
 }
 
--- 专精: MoP 的专精接口都在 C_SpecializationInfo 命名空间下, 同名全局函数只在
--- loadDeprecationFallbacks 打开时才注册, 所以走兼容层取 (命名空间/全局都能解析)
-function Utils.GetSpecNameAndIcon(unit)
-    local GetSpecialization = Compat.API.GetSpecialization
-    local GetSpecializationInfo = Compat.API.GetSpecializationInfo
-    local GetInspectSpecialization = Compat.API.GetInspectSpecialization
-    local GetSpecializationInfoByID = Compat.API.GetSpecializationInfoByID
-
-    if unit == "player" then
-        local specIndex = GetSpecialization and GetSpecialization()
-        if specIndex and GetSpecializationInfo then
-            local _, specName, _, specIcon = GetSpecializationInfo(specIndex)
-            return specName, specIcon
-        end
-    else
-        local specID = GetInspectSpecialization and GetInspectSpecialization(unit)
-        -- 观察数据还没到 (或目标没有专精) 时返回 0
-        if specID and specID ~= 0 and GetSpecializationInfoByID then
-            local _, specName, _, specIcon = GetSpecializationInfoByID(specID)
-            return specName, specIcon
-        end
-    end
-end
+Utils.GetSpecNameAndIcon = Utils.GetSpecializationDetails
