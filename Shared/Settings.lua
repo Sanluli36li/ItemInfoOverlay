@@ -223,7 +223,10 @@ local function BuildMainSettings()
             tooltip = L["weeklyRewards.obstruction.tooltip"],
             key = "weeklyRewards.obstruction.enable",
             default = false,
-            require = requireStandardClient
+            require = requireStandardClient,
+            onValueChanged = function()
+                ItemInfoOverlay:GetModule("weeklyRewards"):RefreshAllObstructions()
+            end
         }
     }
 end
