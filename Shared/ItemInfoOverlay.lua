@@ -173,6 +173,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
     local itemBondingText
     local dataReady = false   -- 物品数据是否已完整载入
     local isCosmetic
+    local isRecipe
 
     local type, metaData, id, name = Utils.GetLinkTypeAndID(itemLink)
 
@@ -233,6 +234,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
             itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
         elseif classID == Enum.ItemClass.Recipe then
             -- 配方
+            isRecipe = true
             if itemStackCount == 1 then
                 itemTypeText = itemSubType
             end
@@ -383,6 +385,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
     self:Show()
 
+    self.isRecipe = isRecipe
     self.renderedUntil = Utils.GetItemUpgradeRetryTime and Utils.GetItemUpgradeRetryTime(itemLink)
     -- 基础数据未到时走物品加载回调。仅在客户端支持提示接口且提示暂缺时补查。
     if dataReady and type == "item" and tooltipExpected
@@ -420,6 +423,7 @@ local function ClearLootRoll(overlay)
 end
 
 local function ClearRenderedItem(overlay)
+    overlay.isRecipe = nil
     overlay.tooltipRetry = nil
     overlay.renderedLink = nil
     overlay.renderedVersion = nil
@@ -1338,9 +1342,16 @@ function Module:AfterLogin()
 end
 
 
--- 学会新配方后, 配方物品的"已学会"染色需要重新计算
+-- 事件给出的是配方 ID, 不能直接匹配物品 ID。只重查可见配方, 隐藏的留到下次显示时刷新。
 function Module:NEW_RECIPE_LEARNED()
-    renderVersion = renderVersion + 1
+    for overlay in pool:EnumerateActive() do
+        if overlay.isRecipe then
+            overlay.renderedVersion = nil
+            if overlay:IsVisible() then
+                overlay:Refresh()
+            end
+        end
+    end
 end
 Module:RegisterEvent("NEW_RECIPE_LEARNED")
 
