@@ -37,11 +37,6 @@ local function refreshCharacterFrame()
     ItemInfoOverlay.Modules.characterFrame:UpdateAllAppearance()
 end
 
-local function refreshItemLevelModules()
-    refreshItemInfoOverlay()
-    refreshCharacterFrame()
-end
-
 local function refreshEquipmentSummaryAppearance()
     IIOEquipmentSummaryPlayerFrame:UpdateAppearance()
     IIOEquipmentSummaryInspectFrame:UpdateAppearance()
@@ -50,6 +45,12 @@ end
 local function refreshEquipmentSummary()
     IIOEquipmentSummaryPlayerFrame:Refresh()
     IIOEquipmentSummaryInspectFrame:Refresh()
+end
+
+local function refreshItemLevelModules()
+    refreshItemInfoOverlay()
+    refreshCharacterFrame()
+    refreshEquipmentSummary()
 end
 
 local function showOnSelector(selectorKey, value)
@@ -1137,9 +1138,7 @@ local function BuildEquipmentSummarySettings()
             tooltip = L["equipmentSummary.enchantAndSockets.tooltip"],
             key = "equipmentSummary.enchantAndSockets.enable",
             default = true,
-            onValueChanged = function(value)
-                IIOEquipmentSummaryPlayerFrame:Refresh()
-            end
+            onValueChanged = refreshEquipmentSummary
         },
         {
             -- 显示套装内容
@@ -1149,9 +1148,7 @@ local function BuildEquipmentSummarySettings()
             tooltip = L["equipmentSummary.itemSets.tooltip"],
             key = "equipmentSummary.itemSets.enable",
             default = true,
-            onValueChanged = function(value)
-                IIOEquipmentSummaryPlayerFrame:Refresh()
-            end,
+            onValueChanged = refreshEquipmentSummary,
             subSettings = {
                 {
                     controlType = CONTROL_TYPE.CHECKBOX,
@@ -1160,9 +1157,7 @@ local function BuildEquipmentSummarySettings()
                     tooltip = L["equipmentSummary.itemSets.unique.tooltip"],
                     key = "equipmentSummary.itemSets.unique",
                     default = true,
-                    onValueChanged = function(value)
-                        IIOEquipmentSummaryPlayerFrame:Refresh()
-                    end
+                    onValueChanged = refreshEquipmentSummary
                 }
             }
         },
@@ -1174,9 +1169,7 @@ local function BuildEquipmentSummarySettings()
             tooltip = L["equipmentSummary.itemStats.tooltip"],
             key = "equipmentSummary.itemStats.enable",
             default = true,
-            onValueChanged = function(value)
-                IIOEquipmentSummaryPlayerFrame:Refresh()
-            end
+            onValueChanged = refreshEquipmentSummary
         }
     }
 end
