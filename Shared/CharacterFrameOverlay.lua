@@ -771,6 +771,62 @@ function Module:CreateItemInfoOverlay(frame, slot)
     return overlay
 end
 
+local issecretvalue = issecretvalue or function() return false end
+local pendingInspectAverage
+
+-- 真正的空槽按 0 计入。已知有物品却读不到装等时, 暂不显示偏低的平均值。
+local function ReadInspectAverage(unit)
+    local level, complete, pending = Utils.GetUnitAverageItemLevel(unit)
+    if level and (complete or not pending) then
+        return math.floor(level)
+    end
+end
+
+local function SetInspectAverage(value)
+    InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..value)
+end
+
+local function RefreshPendingAverage(request, finalCheck)
+    if pendingInspectAverage ~= request or not InspectFrame or not InspectFrame:IsVisible()
+        or issecretvalue(InspectFrame.unit) or InspectFrame.unit ~= request.unit then
+        return
+    end
+    local guid = UnitGUID(request.unit)
+    if issecretvalue(guid) or guid ~= request.guid then
+        return
+    end
+
+    local level = ReadInspectAverage(request.unit)
+    if level then
+        pendingInspectAverage = nil
+        SetInspectAverage(level)
+    elseif finalCheck then
+        SetInspectAverage("N/A")
+    end
+end
+
+local function UpdateInspectAverage(unit)
+    pendingInspectAverage = nil
+    local level = ReadInspectAverage(unit)
+    if level then
+        SetInspectAverage(level)
+        return
+    end
+    local guid = UnitGUID(unit)
+    if issecretvalue(guid) or not guid then
+        SetInspectAverage("N/A")
+        return
+    end
+
+    SetInspectAverage("...")
+    local request = { unit = unit, guid = guid }
+    pendingInspectAverage = request
+    -- 有物品 ID 但还没有链接时可能收不到单件加载回调。限时补查后仍允许迟到的回调纠正结果。
+    Compat.API.After(1.5, function()
+        RefreshPendingAverage(request, true)
+    end)
+end
+
 -- 物品数据未缓存时(如刚观察到的玩家), 请求加载并在加载完成后刷新一次
 function Module:RefreshOnItemLoad(overlay, itemLink)
     local GetItemInfo = Compat.API.GetItemInfo
@@ -799,6 +855,14 @@ function Module:RefreshOnItemLoad(overlay, itemLink)
         overlay.loadingLink = nil
         if GetItemInfo and GetItemInfo(itemLink) then
             overlay:Refresh()
+            local request = pendingInspectAverage
+            if request and overlay.unit == request.unit and not request.scheduled then
+                request.scheduled = true
+                Compat.API.After(0.05, function()
+                    request.scheduled = nil
+                    RefreshPendingAverage(request)
+                end)
+            end
         end
     end)
 end
@@ -907,14 +971,13 @@ function Module:ADDON_LOADED(AddOnName)
         InspectModelFrame.ItemLevelOverlay:SetPoint("BOTTOM", InspectModelFrame, "BOTTOM", 0, 20)
 
         Utils.HookInspectPaperDollUpdate(function ()
-            if not InspectFrame.unit then
+            if issecretvalue(InspectFrame.unit) or not InspectFrame.unit then
+                pendingInspectAverage = nil
+                InspectModelFrame.ItemLevelOverlay:SetText()
                 return
             end
 
-            local itemLevel = Utils.GetUnitAverageItemLevel(InspectFrame.unit)
-            if itemLevel then
-                InspectModelFrame.ItemLevelOverlay:SetText(STAT_AVERAGE_ITEM_LEVEL..": "..math.floor(itemLevel))
-            end
+            UpdateInspectAverage(InspectFrame.unit)
             Module:UpdateAllInspectSlot()
         end)
     end
