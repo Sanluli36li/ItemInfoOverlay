@@ -516,7 +516,7 @@ function IIOCharacterFrameItemInfoOverlayMixin:SetItemData(itemLevel, itemLink, 
 
     local showItemLevel = Module:GetConfig(CONFIG_ITEM_LEVEL)
     if showItemLevel and itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
-        self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink))
+        self.ItemLevel:SetText(Utils.GetColoredItemLevelText(itemLevel, itemLink, nil, tooltipInfo))
         self.ItemLevel:Show()
     else
         self.ItemLevel:Hide()

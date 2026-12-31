@@ -93,9 +93,13 @@ function Utils.GetRGBAFromHexColor(hex)
     return r, g, b, a
 end
 
-function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
-    -- 低装等染色在原实现里排在品质色与升级轨道色之后, 是最后一次无条件覆盖,
-    -- 所以提前判定并直接返回, 结果与"先算完其它颜色再覆盖"完全一致, 只是省掉那串无用计算。
+function Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP, tooltipInfo)
+    -- 无限服共用的小号装备通常装等很低，优先于低装等染色。
+    if Utils.IsHeirloomGear and ItemInfoOverlay:GetConfig("color.itemLevel.heirloom")
+        and Utils.IsHeirloomGear(itemLink, tooltipInfo) then
+        return "|cnIQ7:"..tostring(itemLevel).."|r"
+    end
+
     -- 先用平均装等做纯算术预筛, 只有真的低装等时才去查品质, 避免命中路径产生额外的 API 调用。
     if type(itemLevel) == "number"
         and ItemInfoOverlay:GetConfig("color.itemLevel.lowLevel")

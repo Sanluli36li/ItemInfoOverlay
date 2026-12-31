@@ -548,7 +548,7 @@ function IIOEquipmentSummaryEntryMixin:UpdateAppearance()
     end
 end
 
-function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel, iconStats, isPvP)
+function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, itemLink, itemLevel, iconStats, isPvP, tooltipInfo)
     self.unit = unit
     self.slot = slot
     itemLink = itemLink or GetInventoryItemLink(unit, slot)
@@ -556,7 +556,8 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
 
         if not itemLevel and Compat.Caps.HAS_TOOLTIP_ITEM_LEVEL then
             local GetInventoryItemTooltipInfo = Compat.API.GetInventoryItemTooltipInfo
-            itemLevel = Utils.GetItemLevelFromTooltipInfo(GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot))
+            tooltipInfo = tooltipInfo or (GetInventoryItemTooltipInfo and GetInventoryItemTooltipInfo(unit, slot))
+            itemLevel = Utils.GetItemLevelFromTooltipInfo(tooltipInfo)
         end
         if not itemLevel then
             -- 无限服提示里没有装等行, 怀旧服没有 C_TooltipInfo, 一律走物品数据兜底
@@ -564,7 +565,7 @@ function IIOEquipmentSummaryEntryMixin:SetItemFromUnitInventory(unit, slot, item
         end
 
         if itemLevel and Module:GetConfig(CONFIG_ITEM_LEVEL_COLOR) then
-            itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP)
+            itemLevel = Utils.GetColoredItemLevelText(itemLevel, itemLink, isPvP, tooltipInfo)
         end
 
         self:ToggleStats(iconStats)
@@ -1110,7 +1111,7 @@ function IIOEquipmentSummaryFrameMixin:CollectEquipmentData()
             local usePvPLevel = pvpItemLevel ~= nil
                 and (showPvpStyle == 2 or (showPvpStyle == 1 and currentItemLevel == pvpItemLevel))
             local displayLevel = usePvPLevel and pvpItemLevel or itemLevel
-            entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil, usePvPLevel)
+            entry:SetItemFromUnitInventory(self.unit, i, link, displayLevel, includeStatIcons and stats or nil, usePvPLevel, tooltipInfo)
         else
             -- 有物品 ID 却还没有链接时无法挂加载回调。真正的空槽不触发补查。
             if completeInspectStats and GetInventoryItemID then

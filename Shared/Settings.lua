@@ -1285,6 +1285,17 @@ local function BuildColorSettings()
             }
         },
         {
+            -- 无限服不绑定的附魔装备
+            controlType = CONTROL_TYPE.CHECKBOX,
+            settingType = SETTING_TYPE.ADDON_VARIABLE,
+            name = L["color.itemLevel.heirloom.title"],
+            tooltip = L["color.itemLevel.heirloom.tooltip"],
+            key = "color.itemLevel.heirloom",
+            default = false,
+            require = requireCapability("IS_FOREVER"),
+            onValueChanged = refreshItemLevelModules
+        },
+        {
             -- 低等级物品颜色
             controlType = CONTROL_TYPE.CHECKBOX,
             settingType = SETTING_TYPE.ADDON_VARIABLE,

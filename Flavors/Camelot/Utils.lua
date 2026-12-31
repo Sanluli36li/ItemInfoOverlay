@@ -29,6 +29,77 @@ Utils.EquipLocCanEnchant = {
     INVTYPE_SHIELD = true,          -- 盾牌
 }
 
+-- 小号共用的“传家宝”。按部位匹配物品链接里的永久附魔 ID，同一 ID 在别的部位也可能是普通附魔。
+local WEAPON_ENCHANTS = {
+    [803] = true, [1900] = true,   -- 灼热武器、十字军
+    [1894] = true, [1898] = true,  -- 冰冷武器、生命偷取
+    [2563] = true, [2564] = true,  -- 力量、敏捷 +15
+    [2504] = true, [2568] = true,  -- 法强 +30、智力 +22
+}
+local CHEST_ENCHANTS = { [1891] = true } -- 全属性 +4
+local HEIRLOOM_ENCHANTS = {
+    INVTYPE_WEAPON = WEAPON_ENCHANTS,
+    INVTYPE_WEAPONMAINHAND = WEAPON_ENCHANTS,
+    INVTYPE_WEAPONOFFHAND = WEAPON_ENCHANTS,
+    INVTYPE_2HWEAPON = {
+        [7662] = true, [8211] = true,  -- 法强 +65、+55
+        [2646] = true, [8215] = true,  -- 敏捷、力量 +25
+    },
+    INVTYPE_NECK = { [8218] = true, [856] = true, [904] = true }, -- 法强 +6、力量或敏捷 +5
+    INVTYPE_CLOAK = { [7667] = true }, -- 敏捷 +5
+    INVTYPE_CHEST = CHEST_ENCHANTS,
+    INVTYPE_ROBE = CHEST_ENCHANTS,
+    INVTYPE_WRIST = {
+        [7665] = true, [7655] = true, -- 法强 +16、+12
+        [1885] = true, [7656] = true, [1886] = true, -- 力量、敏捷、耐力 +9
+    },
+    INVTYPE_HAND = {
+        [8206] = true, [8207] = true, -- 敏捷、力量 +10
+        [2564] = true, [2563] = true, -- 敏捷、力量 +15
+        [931] = true, -- 急速 +1%
+    },
+    INVTYPE_FEET = { [8737] = true, [911] = true }, -- 移速 +8%、+4%
+    INVTYPE_LEGS = {},
+}
+for id in pairs(WEAPON_ENCHANTS) do
+    HEIRLOOM_ENCHANTS.INVTYPE_2HWEAPON[id] = true
+end
+-- 长袍与胸甲共用附魔表。
+for _, slot in ipairs({ "INVTYPE_CHEST", "INVTYPE_LEGS", "INVTYPE_HAND", "INVTYPE_FEET" }) do
+    HEIRLOOM_ENCHANTS[slot][8482] = true -- 秘法中型护甲片
+    HEIRLOOM_ENCHANTS[slot][8483] = true -- 力效中型护甲片
+end
+
+local NO_BIND = (Enum.ItemBind and Enum.ItemBind.None) or 0
+local heirloomCache = Utils.CreateItemLinkCache()
+function Utils.IsHeirloomGear(itemLink, tooltipInfo)
+    local matches = heirloomCache:Get(itemLink)
+    if matches == nil then
+        local enchantID = tonumber(itemLink:match("item:%d+:([^:|]+)"))
+        if not enchantID or enchantID == 0 then
+            return false
+        end
+        local name, _, _, _, _, _, _, _, slot, _, _, classID, _, bindType = Compat.API.GetItemInfo(itemLink)
+        if not name or not slot or slot == "" or not classID or bindType == nil then
+            return false
+        end
+        local enchants = HEIRLOOM_ENCHANTS[slot]
+        matches = bindType == NO_BIND and (classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor)
+            and enchants ~= nil and enchants[enchantID] == true
+        heirloomCache:Store(itemLink, matches)
+    end
+
+    -- 同一链接的不同实例可能有不同的绑定状态，提示里的绑定行不能按链接缓存。
+    if matches and tooltipInfo and tooltipInfo.lines then
+        for _, line in ipairs(tooltipInfo.lines) do
+            if line.type == Enum.TooltipDataLineType.ItemBinding then
+                return false
+            end
+        end
+    end
+    return matches
+end
+
 -- 专精: 客户端没有专精 ID 数据 (GetSpecIDs 返回空, GetSpecialization 只是默认值),
 -- 天赋界面是按"树组"组织的, 每个树组带已用点数 currencyInfos[1].spent,
 -- 点数最高的树组就是玩家的主天赋.

@@ -209,7 +209,7 @@ function IIOItemInfoOverlayMixin:SetItemData(itemLink, tooltipInfo, itemLevel, p
 
         if classID == Enum.ItemClass.Weapon or classID == Enum.ItemClass.Armor or classID == Enum.ItemClass.Profession then
             if itemLevel and Utils.ShouldDisplayItemLevel(itemEquipLoc) then
-                itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink)
+                itemLevelText = Utils.GetColoredItemLevelText(itemLevel, itemLink, nil, tooltipInfo)
             end
             -- 装备部位
             if classID == Enum.ItemClass.Armor then
